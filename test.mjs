@@ -1,4 +1,4 @@
-import {demo,perform,renderHome,controller,ordered,roomTargets,preferences} from './src/ui.js'
+import {demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
 import {adapt,command} from './src/adapter.js'
 function check(demo,perform,adapt,command,renderHome,controller){
  const results=[]
@@ -26,14 +26,14 @@ function check(demo,perform,adapt,command,renderHome,controller){
  const h=(tag,props,...children)=>({tag,props,children})
  for(const model of [m,data,adapt({})]){
   const u={p:0,period:1,theme:0,room:'全部',favs:model.devices.map(d=>d.id)}
-  for(let p=0;p<6;p++){
+  for(let p=0;p<5;p++){
    u.p=p
    const view=renderHome(h,u,model,{})
    if(!JSON.stringify(view).includes('t-page'))throw Error('Page '+p)
   }
   for(const d of model.devices){u.id=d.id;if(!JSON.stringify(renderHome(h,u,model,{})).includes('t-panel'))throw Error('Panel')}
  }
- ok(true,'18 个页面状态及 14 个设备面板')
+ ok(true,'演示、真实映射和空数据渲染')
  const fresh=demo()
  const lamp=fresh.devices[0]
  perform(fresh,'set',lamp.id,35);perform(fresh,'set',lamp.id,0);perform(fresh,'toggle',lamp.id)
@@ -48,7 +48,36 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(roomTargets(fresh.devices,'书房','lights').map(d=>d.name).join()==='阅读灯','仅开启同房间灯光')
  const sensors=adapt({'sensor.r1':{state:'24.6',attributes:{device_class:'temperature',unit_of_measurement:'°C'}},'sensor.r2':{state:'51',attributes:{device_class:'humidity',unit_of_measurement:'%'}}},{'sensor.r1':'客厅','sensor.r2':'书房'})
  ok(sensors.indoor==='24.6°C'&&!sensors.humidity&&sensors.climate['书房'][1]==='51%','温湿度按房间匹配')
- ok(preferences('missing').theme===0,'无浏览器存储时使用预设')
+ ok(preferences('missing').theme===3,'无浏览器存储时使用预设')
+ const v4=demo(),[l,ac,cover,media]=v4.devices
+ ok(recommend(v4,7).name==='起床'&&recommend(v4,22).name==='睡眠','时段推荐')
+ v4.members.forEach(p=>p.state='away')
+ ok(recommend(v4,9).name==='回家','全员离家时优先显示回家')
+ ok(daylight(v4,23)==='night'&&daylight({...v4,condition:'rainy'},8)==='rain','自动夜景及雨景')
+ ok(quickValues(ac).join()==='22,25,27'&&quickValues(cover).join()==='0,50,100','分类快捷值')
+ perform(v4,'timer',l.id,15)
+ ok(l.deadline>Date.now()&&expire(v4,l.deadline-1)===0,'定时未到不执行')
+ ok(expire(v4,l.deadline)===1&&!l.on&&!l.deadline,'定时到点执行且只执行一次')
+ perform(v4,'timer',ac.id,30);perform(v4,'timer',ac.id,0)
+ ok(expire(v4,Date.now()+3600001)===0&&ac.on,'取消定时')
+ ok(roomTargets([{on:true,kind:'light',room:'未分配'}],'未分配','off').length===0,'禁止未分配批量操作')
+ perform(v4,'color',l.id,'#54bcff');perform(v4,'mode',ac.id,'heat');perform(v4,'transport',media.id,'next')
+ ok(l.color==='#54bcff'&&ac.mode==='heat'&&media.playing,'颜色、模式、播放')
+ const linked=adapt({'light.a':{state:'on',attributes:{supported_color_modes:['hs','color_temp']}},'timer.test':{state:'idle'},'person.a':{state:'home'},'binary_sensor.w':{state:'on',attributes:{device_class:'window'}},'sensor.b':{state:'12',attributes:{device_class:'battery',unit_of_measurement:'%'}}},{},'',{'light.a':'timer.test'})
+ ok(linked.members[0].state==='home'&&warnings(linked,0).length===2,'真实成员和门窗低电量映射')
+ ok(command('timer',linked.devices[0],30)[2].duration===1800&&command('timer',linked.devices[0],0)[1]==='cancel','已绑定定时器')
+ ok(blocked('timer',data.devices[0],15)&&blocked('timer',linked.devices[0],-1)&&expire(linked,Infinity)===0,'未授权定时和离线补发拦截')
+ ok(command('color',linked.devices[0],'#ff6384')[2].rgb_color.join()==='255,99,132'&&blocked('color',linked.devices[0],'bad'),'调色指令边界')
+ const ui={p:0,period:1,theme:3,room:'全部',favs:v4.devices.map(d=>d.id)}
+ const walk=node=>node?.tag?[node,...node.children.flatMap(walk)]:[]
+ let go
+ const nodes=walk(renderHome(h,ui,v4,{go:(...args)=>{go=args}}))
+ ok(nodes.find(n=>n.tag==='nav').children.length===5,'五项导航')
+ nodes.find(n=>n.props['aria-label']==='灯光开启').props.onClick()
+ ok(go[0]===1&&go[1].kind==='light'&&go[1].only,'从首页进入已开灯光')
+ for(const mode of [0,1,2,3])renderHome(h,{...ui,p:1,mode},v4,{})
+ for(const smart of [0,1,2])renderHome(h,{...ui,p:2,smart},v4,{})
+ ok(walk(renderHome(h,{...ui,sleeping:true},v4,{})).some(n=>n.props['aria-label']==='唤醒控制台'),'待机页面和唤醒按钮')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))

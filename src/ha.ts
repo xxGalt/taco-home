@@ -12,18 +12,21 @@ export async function connect(update:(model:State)=>void){
  const hassUrl=url.origin,clientId=location.origin+'/'
  if(callback&&sessionStorage.getItem('taco.origin')!==hassUrl)throw Error('Login not started')
  if(!callback)sessionStorage.setItem('taco.origin',hassUrl)
+ const timers:Record<string,string>=JSON.parse(env.VITE_OFF_TIMERS||'{}')
+ if(!timers||typeof timers!=='object'||Array.isArray(timers))throw Error('Invalid timer mapping')
  const auth=await getAuth({hassUrl,clientId,redirectUrl:clientId,limitHassInstance:true})
  sessionStorage.removeItem('taco.origin')
  history.replaceState(null,'','/')
  const conn=await createConnection({auth})
  let up=conn.connected
+
  const rooms:Record<string,string>={}
  const readOnly=env.VITE_HA_CONTROL!=='enabled'
  const state=()=>({...adapt({},rooms),online:false,readOnly})
  let current:State=state()
  let states:Record<string,unknown>={}
  const refresh=()=>{
-  current={...adapt(states,rooms,env.VITE_POWER_ENTITY||''),online:up&&conn.connected,readOnly}
+  current={...adapt(states,rooms,env.VITE_POWER_ENTITY||'',timers),online:up&&conn.connected,readOnly}
   update(current)
  }
  const disconnect=()=>{up=false;current={...current,online:false};update(current)}
@@ -43,7 +46,7 @@ export async function connect(update:(model:State)=>void){
   refresh()
  })
  return {
-  async send(op:string,item:{id:string},v?:number){
+  async send(op:string,item:{id:string},v?:number|string|boolean){
    if(readOnly||!up||!conn.connected||!current.online)throw Error('Read only')
    const fresh=[...current.devices,...current.rules,...current.scenes].find(x=>x.id===item.id)
    if(!fresh||fresh!==item)throw Error('Stale target')
