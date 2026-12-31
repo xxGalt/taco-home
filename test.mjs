@@ -1,4 +1,4 @@
-import {demo,perform,renderHome,controller} from './src/ui.js'
+import {demo,perform,renderHome,controller,ordered,roomTargets,preferences} from './src/ui.js'
 import {adapt,command} from './src/adapter.js'
 function check(demo,perform,adapt,command,renderHome,controller){
  const results=[]
@@ -34,6 +34,21 @@ function check(demo,perform,adapt,command,renderHome,controller){
   for(const d of model.devices){u.id=d.id;if(!JSON.stringify(renderHome(h,u,model,{})).includes('t-panel'))throw Error('Panel')}
  }
  ok(true,'18 个页面状态及 14 个设备面板')
+ const fresh=demo()
+ const lamp=fresh.devices[0]
+ perform(fresh,'set',lamp.id,35);perform(fresh,'set',lamp.id,0);perform(fresh,'toggle',lamp.id)
+ ok(lamp.on&&lamp.v===35,'零亮度再开启恢复前值')
+ const ids=['a','b','c']
+ ok(ordered(ids,'a','c').join('')==='bca'&&ids.join('')==='abc','拖动排序')
+ ok(ordered(ids,'c','a').join('')==='cab'&&ordered(ids,'c','z')===ids,'反向排序和无效目标')
+ const room=fresh.devices.map(d=>({...d,on:true}))
+ room[0].offline=true
+ ok(roomTargets(room,'客厅','off').map(d=>d.kind).join()==='climate,media_player','关闭排除其他房间、窗帘、离线设备')
+ ok(roomTargets(room,'餐厅','off').every(d=>d.kind!=='switch'),'排除插座')
+ ok(roomTargets(fresh.devices,'书房','lights').map(d=>d.name).join()==='阅读灯','仅开启同房间灯光')
+ const sensors=adapt({'sensor.r1':{state:'24.6',attributes:{device_class:'temperature',unit_of_measurement:'°C'}},'sensor.r2':{state:'51',attributes:{device_class:'humidity',unit_of_measurement:'%'}}},{'sensor.r1':'客厅','sensor.r2':'书房'})
+ ok(sensors.indoor==='24.6°C'&&!sensors.humidity&&sensors.climate['书房'][1]==='51%','温湿度按房间匹配')
+ ok(preferences('missing').theme===0,'无浏览器存储时使用预设')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))

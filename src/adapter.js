@@ -1,9 +1,15 @@
 function adapt(states,rooms={},meter=''){
- const m={demo:false,online:true,devices:[],rules:[],scenes:[],series:[],logs:[],weather:null,power:null,indoor:null,humidity:null}
+ const m={climate:Object.create(null),demo:false,online:true,devices:[],rules:[],scenes:[],series:[],logs:[],weather:null,power:null,indoor:null,humidity:null}
  const glyph={light:'lamp-floor',climate:'snowflake',cover:'blinds',switch:'plug',fan:'fan',media_player:'speaker'}
  for(const [id,e] of Object.entries(states)){
   const kind=id.split('.')[0],s=e.state,b=e.attributes||{},name=b.friendly_name||id,room=rooms[id]||'未分配'
   const offline=['unavailable','unknown'].includes(s)
+  if(kind==='sensor'&&!offline&&rooms[id]&&Number.isFinite(Number(s))&&['temperature','humidity'].includes(b.device_class)){
+   const slot=b.device_class==='temperature'?0:1
+   const values=m.climate[room]??=[]
+   if((slot===0&&['°C','°F'].includes(b.unit_of_measurement))||(slot===1&&b.unit_of_measurement==='%'))values[slot]??=s+b.unit_of_measurement
+   if(room==='客厅'){m.indoor=values[0];m.humidity=values[1]}
+  }
   if(kind==='weather'&&!offline&&b.temperature!=null&&!m.weather)m.weather='室外 '+b.temperature+(b.temperature_unit||'°C')
   if(kind==='sensor'&&id===meter&&!offline&&Number.isFinite(Number(s))&&['kW','W'].includes(b.unit_of_measurement))m.power=Math.round(Number(s)*(b.unit_of_measurement==='kW'?1000:1))
   if(kind==='scene'){m.scenes.push({id,name,icon:'sparkles',offline:s==='unavailable'});continue}
