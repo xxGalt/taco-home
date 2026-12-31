@@ -202,7 +202,7 @@ function renderHome(h,u,m,a){
  const alerts=warnings(m,u.limit),issues=alerts.filter(x=>!x.open)
  const doors=alerts.filter(x=>x.open)
  const suggested=recommend(m,hour)
- const kinds={light:'灯光',climate:'空调',cover:'窗帘',media_player:'影音',fan:'风扇',switch:'插座',vacuum:'清洁'}
+ const kinds={light:'灯光',climate:'空调',cover:'窗帘',media_player:'影音',fan:'风扇',switch:'插座',vacuum:'清洁',camera:'摄像头'}
  const labels={cool:'制冷',heat:'制热',auto:'自动',fan_only:'送风',dry:'除湿',low:'低风',medium:'中风',high:'高风',heat_cool:'冷暖',sleep:'睡眠',quiet:'静音'}
  const timeStr=when.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
  const dateStr=new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(when)
@@ -210,7 +210,7 @@ function renderHome(h,u,m,a){
  const lights=active.filter(d=>d.kind==='light').length
  const watts=m.demo?Math.round(active.reduce((w,d)=>w+d.w*(d.kind==='light'?d.v/100:1),87)):m.power
  const toggle=(op,d,v)=>()=>a.act(op,d.id,v)
- const status=d=>d.offline?'不可用':d.kind==='vacuum'?({cleaning:'清扫中',paused:'已暂停',docked:'已回充',returning:'回充中',idle:'待机',error:'异常'}[d.state]||d.state):!d.on?'已关闭':d.range&&d.v!=null?({climate:'设定 ',cover:'开启 ',media_player:'音量 ',light:'亮度 ',fan:'风速 '}[d.kind]||'')+d.v+d.unit:'已开启'
+ const status=d=>d.offline?'不可用':d.kind==='camera'?'查看画面':d.kind==='vacuum'?({cleaning:'清扫中',paused:'已暂停',docked:'已回充',returning:'回充中',idle:'待机',error:'异常'}[d.state]||d.state):!d.on?'已关闭':d.range&&d.v!=null?({climate:'设定 ',cover:'开启 ',media_player:'音量 ',light:'亮度 ',fan:'风速 '}[d.kind]||'')+d.v+d.unit:'已开启'
  const favs=u.favs.map(id=>ds.find(d=>d.id===id)).filter(Boolean)
  const editTile=(d,n)=>h('div',{className:'t-pane t-sort',key:d.id,'data-sort':d.id},
   E('div','t-sort-top',h('button',{type:'button','aria-label':'拖动排序 '+d.name,className:'t-grip'},'⠿'),btn('t-remove',()=>a.star(d.id),'移除 '+d.name,i('x',17))),
@@ -321,7 +321,7 @@ function renderHome(h,u,m,a){
   const power=d.toggle===false?E('span','t-circle',i(d.icon,27)):btn('t-big '+(live?'t-lit':''),run('toggle'),d.on?'关闭设备':'开启设备',i(d.icon,35))
   const slider=d.range&&!d.offline&&E('div','t-slider',h('input',{type:'range',min:d.min,max:d.max,step:d.step,defaultValue:val,key:d.id+val,'aria-label':d.name+'调节',disabled:disabled||undefined,style:{'--fill':ratio+'%'},onInput:e=>a.slide(d,e.currentTarget)}),E('div','t-title',E('small','',d.min+d.unit),E('small','',d.max+d.unit)))
   let controls=[],hero=power
-  if(!u.quick&&!d.offline){
+  if((!u.quick||k==='camera'||k==='vacuum')&&!d.offline){
    if(k==='light'){
     if(d.rangeK){
      const options=[2700,4000,6000].map(n=>Math.min(d.rangeK[1],Math.max(d.rangeK[0],n)))
@@ -345,6 +345,11 @@ function renderHome(h,u,m,a){
    if(k==='fan'&&d.swing!=null)controls.push(btn('t-soft',run('swing',!d.swing),d.swing?'停止摇头':'开启摇头'))
    if(k==='media_player'){
     controls.push(d.title&&E('div','t-playing',i('speaker',18),d.title),pick('transport',(d.transport||[]).filter(v=>v!==(d.playing?'play':'pause')),null,{prev:'上一首',next:'下一首',pause:'暂停',play:'播放'}))
+   }
+   if(k==='camera'&&a.camera){
+    controls.push(u.picture&&h('img',{className:'t-camera',src:u.picture,alt:d.name+' 最近画面'}),
+     btn('t-soft',()=>a.camera(d.id),u.previewing?'停止预览':'查看画面'),
+     u.picture&&btn('t-soft',()=>a.full(),'全屏查看'),E('small','','预览约每 3 秒刷新，退出详情即停止'))
    }
    if(k==='vacuum')controls.push(d.battery!=null&&E('small','','剩余电量 '+d.battery+'%'),pick('clean',d.clean||[],null,{start:'清扫',pause:'暂停',return:'回充'}))
   }
@@ -431,6 +436,7 @@ function controller(root,h,render,settings={}){
  }
  function tick(){
   if(cleaned)return
+  if(document.hidden&&u.previewing){stopCamera();paint()}
   const now=Date.now(),minute=Math.floor(now/60000)
   if(expire(m,now)){
    saveTimers();record('定时关闭已执行');if(!u.sleeping)notice('已模拟定时关闭')
@@ -480,7 +486,30 @@ function controller(root,h,render,settings={}){
   root.style.setProperty('--anchor',Math.max(22,Math.min(box.height-400,Math.max(-box.top+12,origin.top-box.top-140)))+'px')
   ui({id,quick});requestAnimationFrame(()=>{if(!cleaned&&u.id===id){fly(false);find('.t-close')?.focus({preventScroll:true})}})
  }
+ let currentRequest=null,cameraTick
+ function stopCamera(){
+  clearTimeout(cameraTick);currentRequest?.abort();currentRequest=null
+  if(u.picture)URL.revokeObjectURL(u.picture)
+  u.picture=null;u.previewing=false
+ }
+ function camera(id){
+  if(u.previewing){stopCamera();paint();return}
+  if(!settings.camera||!m.online||u.id!==id||document.hidden)return
+  const request=currentRequest=new AbortController()
+  ui({previewing:true})
+  async function refresh(){
+   if(cleaned||request.signal.aborted||u.id!==id)return
+   try{
+    const url=await settings.camera(id,request.signal)
+    if(request.signal.aborted||u.id!==id){URL.revokeObjectURL(url);return}
+    if(u.picture)URL.revokeObjectURL(u.picture)
+    ui({picture:url});cameraTick=setTimeout(refresh,3000)
+   }catch{if(!request.signal.aborted){stopCamera();notice('无法获取摄像头画面')}}
+  }
+  refresh()
+ }
  function close(){
+  stopCamera()
   dragging=false
   const id=u.id;const done=()=>{origin=null;ui({id:null,confirm:null,quick:false});Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)?.querySelector('button')?.focus({preventScroll:true})}
   const anim=id&&fly(true);if(anim)anim.finished.then(done,done);else done()
@@ -565,7 +594,8 @@ function controller(root,h,render,settings={}){
   const summary='已确认 '+result.filter(x=>x==='状态已确认').length+' / '+targets.length+' 台设备'
   record(c.name+' · '+summary);notice(summary)
  }
- const a={ui,go,detail,close,act,slide,group,wake,sleep,wakeLock,
+ const a={ui,go,detail,close,act,slide,group,wake,sleep,wakeLock,camera:settings.camera?camera:null,
+  full:()=>{const node=find('.t-camera');if(node?.requestFullscreen)node.requestFullscreen().catch(()=>notice('此浏览器不支持图片全屏'));else notice('此浏览器不支持图片全屏')},
   photo:room=>choosePhoto(room,src=>changePhoto(room,src),notice),clearPic:room=>changePhoto(room,null),
   star:id=>ui({favs:u.favs.includes(id)?u.favs.filter(x=>x!==id):[id,...u.favs]}),
   move:(from,to)=>ui({favs:ordered(u.favs,from,to)}),
@@ -655,10 +685,10 @@ function controller(root,h,render,settings={}){
  document.addEventListener('visibilitychange',tick)
  clock=setInterval(tick,1000)
  paint()
- return {update(data){if(!data.online||!data.devices.some(d=>d.id===u.id)){dragging=false;u.id=null;origin=null}
+ return {update(data){if(u.previewing&&(!data.online||!data.devices.some(d=>d.id===u.id&&!d.offline)))stopCamera();if(!data.online||!data.devices.some(d=>d.id===u.id)){dragging=false;u.id=null;origin=null}
  if(!data.online){release();clearSort();u.confirm=null}
  if(!layoutSet&&!m.devices.length&&data.devices.length)u.favs=data.devices.slice(0,6).map(d=>d.id)
- m={...data,logs:m.logs};paint()},destroy(){cleaned=true;release();clearSort()
+ m={...data,logs:m.logs};paint()},destroy(){cleaned=true;stopCamera();release();clearSort()
   for(const [type,fn] of Object.entries(events))root.removeEventListener(type,fn,true)
   window.removeEventListener('blur',cancel);window.removeEventListener('pointerup',release)
   clearInterval(clock);screen?.release().catch(()=>{})

@@ -78,6 +78,8 @@ function check(demo,perform,adapt,command,renderHome,controller){
  for(const mode of [0,1,2,3])renderHome(h,{...ui,p:1,mode},v4,{})
  for(const smart of [0,1,2])renderHome(h,{...ui,p:2,smart},v4,{})
  ok(walk(renderHome(h,{...ui,sleeping:true},v4,{})).some(n=>n.props['aria-label']==='唤醒控制台'),'待机页面和唤醒按钮')
+ const cam=adapt({'camera.a':{state:'idle',attributes:{}}}).devices[0]
+ ok(!cam.toggle&&blocked('toggle',cam),'摄像头仅允许私网预览')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))

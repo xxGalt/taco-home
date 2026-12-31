@@ -1,6 +1,6 @@
 function adapt(states,rooms={},meter='',timers={}){
  const m={members:[],alerts:[],sun:'',condition:'',climate:Object.create(null),demo:false,online:true,devices:[],rules:[],scenes:[],series:[],logs:[],weather:null,power:null,indoor:null,humidity:null}
- const glyph={vacuum:'circle',light:'lamp-floor',climate:'snowflake',cover:'blinds',switch:'plug',fan:'fan',media_player:'speaker'}
+ const glyph={camera:'image',vacuum:'circle',light:'lamp-floor',climate:'snowflake',cover:'blinds',switch:'plug',fan:'fan',media_player:'speaker'}
  for(const [id,e] of Object.entries(states)){
   const kind=id.split('.')[0],s=e.state,b=e.attributes||{},name=b.friendly_name||id,room=rooms[id]||'未分配'
   const offline=['unavailable','unknown'].includes(s)
@@ -52,6 +52,7 @@ function adapt(states,rooms={},meter='',timers={}){
    extra.title=b.media_title||'';extra.playing=s==='playing'
    extra.transport=['prev','play','pause','next'].filter((x,n)=>bits&[16,16384,1,32][n])
   }
+  if(kind==='camera'){toggle=false;extra.state=s}
   if(kind==='vacuum'){
    toggle=false;extra.state=s;extra.battery=b.battery_level
    extra.clean=['start','pause','return'].filter((x,n)=>bits&[8192,4,16][n])

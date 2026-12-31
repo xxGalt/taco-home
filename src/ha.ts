@@ -46,6 +46,17 @@ export async function connect(update:(model:State)=>void){
   refresh()
  })
  return {
+  async camera(id:string,signal:AbortSignal){
+   if(!up||!conn.connected||!/^camera\.[a-z0-9_]+$/.test(id)||!current.devices.some(d=>d.id===id&&!d.offline))throw Error('Unavailable')
+   const response=await fetch(hassUrl+'/api/camera_proxy/'+encodeURIComponent(id),{
+    signal,cache:'no-store',credentials:'omit',redirect:'error',
+    headers:{Authorization:'Bearer '+auth.accessToken}
+   })
+   if(!response.ok)throw Error('Camera request failed')
+   const blob=await response.blob()
+   if(!['image/jpeg','image/png','image/webp'].includes(blob.type))throw Error('Unsupported image')
+   return URL.createObjectURL(blob)
+  },
   async send(op:string,item:{id:string},v?:number|string|boolean){
    if(readOnly||!up||!conn.connected||!current.online)throw Error('Read only')
    const fresh=[...current.devices,...current.rules,...current.scenes].find(x=>x.id===item.id)

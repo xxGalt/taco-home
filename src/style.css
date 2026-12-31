@@ -330,3 +330,6 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
  #taco-home .t-main{padding:12px;min-height:122px}
  #taco-home .t-power{left:11px;top:11px}
 }
+
+#taco-home .t-camera{width:100%;object-fit:contain;max-height:42dvh;border-radius:18px}
+#taco-home .t-camera:fullscreen{height:100%;max-height:none;background:#000}

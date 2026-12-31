@@ -35,7 +35,7 @@ async function login(){
 function Home(){
  const [tree,setTree]=useState<React.ReactNode>(null)
  useEffect(()=>{
-  const settings={scroll:()=>window.scrollTo(0,0),...(session?{model,send:session.send,exit:session.exit}:{})}
+  const settings={scroll:()=>window.scrollTo(0,0),...(session?{model,send:session.send,camera:session.camera,exit:session.exit}:{})}
   api=controller(host,h,setTree,settings)
   return ()=>{api?.destroy();api=undefined}
  },[])
