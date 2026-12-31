@@ -37,12 +37,15 @@ function demo(){
  const scenes=['回家','离家','观影','睡眠'].map((name,i)=>({id:'s'+i,name,icon:['house','door-open','clapperboard','moon'][i],desc:['客厅亮灯，空调设为 25°C','关闭灯光和电器，合上纱帘','调暗落地灯，合帘并开启音响','关闭客厅设备，床头灯调至 10%'][i]}))
  const rules=['日落时打开落地灯','早晨 07:30 拉开纱帘','离家时关闭所有灯光'].map((name,i)=>({id:'r'+i,name,on:i!==1,last:['今天 17:48','昨天 07:30','昨天 08:26'][i]}))
  const series=[[.3,.25,.2,.2,.24,.31,.55,.76,.62,.5,.36,.52,.68,.58,.5,.61,.66,.78,.94,.98,.76,.44,.35,.27],[8.2,9.4,7.3,8.1,10.7,11.1,9.8],[63,52,71,64,16],[255,244,267,272,331,409,438,464,396,308,283,266]]
- return {demo:true,online:true,devices,scenes,rules,series,weather:'晴间多云  23°',indoor:'24.5°C',humidity:'58%',power:null,logs:[],version:'演示模式'}
+ return {demo:true,online:true,devices,scenes,rules,series,climate:{'客厅':['24.5°C','58%'],'卧室':['23.8°C','56%'],'书房':['24.1°C','60%'],'餐厅':['25.0°C','55%']},weather:'晴间多云  23°',indoor:'24.5°C',humidity:'58%',power:null,logs:[],version:'演示模式'}
 }
 function perform(m,op,id,value){
  const d=m.devices.find(x=>x.id===id)
- if(op==='toggle'&&d)d.on=!d.on
- if(op==='set'&&d){d.v=Math.max(d.min,Math.min(d.max,value));d.on=d.v>0}
+ if(op==='toggle'&&d){
+  d.on=!d.on
+  if(d.on&&d.range&&d.v===0)d.v=d.prev||60
+ }
+ if(op==='set'&&d){if(d.v>0)d.prev=d.v;d.v=Math.max(d.min,Math.min(d.max,value));d.on=d.v>0}
  if(op==='scene'){
   const index=m.scenes.findIndex(x=>x.id===id)
   const changes=[{0:80,1:25,2:85,4:0},{0:0,1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0},{0:15,2:0,3:35,6:0},{0:0,1:0,2:0,3:0,4:10,5:0,6:0,7:0,8:0}][index]
@@ -60,6 +63,70 @@ function perform(m,op,id,value){
   }
  }
 }
+function ordered(ids,id,target){
+ const a=ids.indexOf(id),b=ids.indexOf(target)
+ if(a<0||b<0||a===b)return ids
+ const next=ids.slice()
+ next.splice(a,1);next.splice(b,0,id)
+ return next
+}
+function roomTargets(devices,room,op){
+ return devices.filter(d=>d.room===room&&!d.offline&&d.toggle!==false&&
+  (op==='lights'?d.kind==='light'&&!d.on:d.on&&['light','climate','fan','media_player'].includes(d.kind)))
+}
+function preferences(key){
+ try{
+  const p=JSON.parse(localStorage.getItem(key))||{}
+  const favs=Array.isArray(p.favs)?[...new Set(p.favs.filter(x=>typeof x==='string'))]:null
+  const pics=Object.fromEntries(Object.entries(p.pics||{}).filter(([key,v])=>typeof v==='string'&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(v)))
+  return {theme:[0,1,2].includes(p.theme)?p.theme:0,favs,pics}
+ }catch{return {theme:0,pics:{},favs:null}}
+}
+function choosePhoto(room,apply,error){
+ const input=document.createElement('input')
+ input.type='file';input.accept='image/jpeg,image/png,image/webp'
+ input.onchange=()=>{
+  const file=input.files?.[0]
+  if(!file)return
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>25000000)return error('请选用 25 MB 以内的 JPG、PNG 或 WebP 图片')
+  const reader=new FileReader()
+  reader.onerror=()=>error('图片读取失败')
+  reader.onload=()=>{
+   const img=new Image()
+   img.onerror=()=>error('无法读取这张图片')
+   img.onload=()=>{
+    try{
+     const scale=Math.min(1,(room?1024:1800)/Math.max(img.width,img.height))
+     const c=document.createElement('canvas')
+     c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale))
+     c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+     const src=c.toDataURL('image/jpeg',.79)
+     if(!src.startsWith('data:image/jpeg;base64,'))throw Error()
+     apply(src)
+    }catch{error('图片处理失败，请换一张较小的图片')}
+   }
+   img.src=reader.result
+  }
+  reader.readAsDataURL(file)
+ }
+ input.click()
+}
+function roomArt(name){
+ const key=/卧|睡/.test(name)?1:/书|办公/.test(name)?2:/餐|厨/.test(name)?3:0
+ const [sky,light,wall,shade,wood]=[
+  ['#798cb2','#ffc08c','#a36f60','#332a3c','#734442'],
+  ['#536a9c','#ebafbf','#8b7b9c','#20293f','#534660'],
+  ['#79a5b0','#f4daab','#648987','#112e39','#335152'],
+  ['#c8856a','#ffda91','#b3794d','#412830','#784d35']][key]
+ const furnishing=[
+ `<rect x="354" y="104" width="211" height="45" rx="16" fill="${wood}"/><path d="M357 139h205v24H357Z"/><rect x="365" y="128" width="186" height="20" rx="10" fill="${wall}"/><rect x="351" y="122" width="22" height="37" rx="8"/><rect x="548" y="122" width="22" height="37" rx="8"/><path d="M382 126l10-27 32 8-5 20M515 128l-30-2-5-24 33-6" fill="${light}" opacity=".74"/><path d="M446 146h88v6h-88zM457 151h4v29h-4zM517 151h4v29h-4z"/>`,
+ `<rect x="397" y="86" width="186" height="74" rx="9"/><path d="M399 111h184l-45 51H328z" fill="${light}"/><path d="M387 120l14-24 69 2-18 22M465 120l17-23 66 1-16 22" fill="#f8e1d8"/><path d="M320 150l58-30h201v47H320z" fill="${wall}"/><path d="M321 147l38-18h221v13H358l-36 16Z" fill="${wood}"/><path d="M320 167h260v9H320Z"/>`,
+ `<path d="M370 121h205v9H370zM382 129h9v51h-9zM550 129h9v51h-9z"/><rect x="412" y="64" width="90" height="49" rx="4"/><path d="M454 110h6v14h-6z"/><rect x="416" y="68" width="82" height="40" rx="2" fill="${sky}"/><path d="M417 107l21-18 20 8 20-11 20 14v8Z" fill="${light}"/><rect x="458" y="101" width="72" height="53" rx="16" fill="${wood}"/><path d="M490 151h8v25h-8z"/>`,
+ `<path d="M457 0h3v50h-3Z"/><path d="M422 64q35-60 74 0Z" fill="${light}"/><path d="M348 98h50v48h-50zM513 98h50v48h-50z" fill="${wood}"/><ellipse cx="454" cy="121" rx="114" ry="10"/><path d="M444 126h20l6 52h-32Z"/><path d="M424 120q-18-10-7-23l-1-7h22l-1 7q9 13-7 23" fill="${light}"/><path d="M426 93q-25-41-35-12q19 3 35 12m1 0q3-38 24-28q-3 14-24 28"/>`
+ ][key]
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${light}"/></linearGradient></defs><path fill="${wall}" d="M0 0h640v180H0Z"/><rect x="240" y="-12" width="299" height="146" fill="url(#a)"/><circle cx="362" cy="53" r="17" fill="#ffefc5"/><path d="M240 99l90-35 60 23 72-30 77 39v40H240Z" fill="${sky}" opacity=".6"/><path d="M240 111l76-23 76 16 76-19 70 25v27H240Z" fill="${wood}" opacity=".5"/><g fill="${shade}"><path d="M310 0h4v135h-4zM393 0h4v135h-4zM514 0h5v135h-5zM0 133H640V180H0Z" opacity=".57"/><path d="M540 0h45v133h-64z" fill="${light}" opacity=".4"/><path d="M595 100h4v52h-4Z"/><path d="M574 100l12-29h22l12 29Z" fill="${light}"/>${furnishing}</g></svg>`
+ return 'data:image/svg+xml,'+encodeURIComponent(svg)
+}
 function renderHome(h,u,m,a){
  const E=(tag,cls,...rest)=>h(tag,{className:cls},...rest),i=(name,s=20)=>h('i',{'data-lucide':name,'aria-hidden':'true',style:{width:s+'px',height:s+'px'}})
  const btn=(cls,fn,label,...body)=>h('button',{type:'button',className:cls,onClick:fn,'aria-label':label},...(body.length?body:[label]))
@@ -75,6 +142,10 @@ function renderHome(h,u,m,a){
  const watts=m.demo?Math.round(active.reduce((w,d)=>w+d.w*(d.kind==='light'?d.v/100:1),87)):m.power
  const toggle=(op,d,v)=>()=>a.act(op,d.id,v)
  const status=d=>d.offline?'不可用':!d.on?'已关闭':d.range&&d.v!=null?({climate:'设定 ',cover:'开启 ',media_player:'音量 ',light:'亮度 ',fan:'风速 '}[d.kind]||'')+d.v+d.unit:'已开启'
+ const favs=u.favs.map(id=>ds.find(d=>d.id===id)).filter(Boolean)
+ const editTile=(d,n)=>h('div',{className:'t-pane t-sort',key:d.id,'data-sort':d.id},
+  E('div','t-sort-top',h('button',{type:'button','aria-label':'拖动排序 '+d.name,className:'t-grip'},'⠿'),btn('t-remove',()=>a.star(d.id),'移除 '+d.name,i('x',17))),
+  text(d.name,d.room),E('div','t-sort-moves',n>0&&btn('',()=>a.move(d.id,favs[n-1].id),'前移 '+d.name,'前移'),n+1<favs.length&&btn('',()=>a.move(d.id,favs[n+1].id),'后移 '+d.name,'后移')))
  const tile=d=>h('div',{className:'t-device t-pane '+(d.on&&!d.offline?'t-on':'')+(d.offline?' t-dead':''),key:d.id,'data-device':d.id},
   btn('t-main',e=>a.detail(d.id,e.currentTarget.parentElement),d.room+d.name+'详情',E('span','t-kicker',d.room,i('chevron-right',14)),text(d.name,status(d))),
   d.toggle===false?E('span','t-circle t-power',i(d.icon,23)):btn('t-circle t-power',toggle('toggle',d),(d.on?'关闭':'开启')+d.name,i(d.icon,23)))
@@ -82,16 +153,31 @@ function renderHome(h,u,m,a){
  const scenes=(all=false)=>ss.length?E('div',all?'t-grid t-fullsc':'t-scenes',...ss.slice(0,all?ss.length:4).map((s,n)=>btn('t-pane t-sc',toggle('scene',s),s.name,E('span','t-sico t-c'+n%4,i(s.icon,20)),all?text(s.name,s.desc||'点按执行'):s.name))):blank('暂无可用场景')
  const jump=(page,label)=>btn('t-more',()=>a.go(page),label,label,i('chevron-right',15))
  const segments=(items,value,key)=>E('div','t-segs',...items.map((s,n)=>btn(value===n?'t-chosen':'',()=>a.ui({[key]:n,sample:null}),s)))
- const favs=u.favs.map(id=>ds.find(d=>d.id===id)).filter(Boolean)
+ const gallery=(room='')=>{
+  const pic=u.pics?.[room||'$home']
+  return E('div','t-photo-menu',btn('t-circle',()=>a.photo(room),room?'更换'+room+'背景':'选择自定义壁纸',i('image',18)),pic&&btn('t-circle',()=>a.clearPic(room),room?'恢复'+room+'背景':'恢复默认壁纸',i('x',16)))
+ }
+ const roomBlock=r=>{
+  const arr=ds.filter(d=>d.room===r),cl=m.climate?.[r]||[]
+  const count=arr.filter(d=>d.on&&!d.offline).length
+  const meta=[...cl.filter(Boolean),count+' / '+arr.length+' 开启'].join('  ·  ')
+  const group=(op,label)=>{const count=roomTargets(ds,r,op).length
+   return h('button',{type:'button',className:'t-group','aria-label':r+label,disabled:!count||!m.online||!!m.readOnly,onClick:()=>a.group(r,op)},label)}
+  return E('div','t-room',E('div','t-banner',h('img',{className:'t-back',alt:'',src:u.pics?.[r]||roomArt(r)}),
+   E('div','t-banner-head',E('h2','',r),gallery(r)),E('div','t-meta',meta),
+   E('div','t-actions',group('lights','开灯'),group('off','一键关闭'))),tiles(arr))
+ }
  let page=[]
  if(u.p===0){
   page=[E('div','t-welcome',E('div','t-date',new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(when),'  ·  ',when.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})),
     E('h1','',greeting+'，欢迎回家'),m.weather&&E('div','t-weather',i('cloud-sun',24),m.weather)),
     E('div','t-stats',...[[m.indoor,'室内温度','thermometer'],[m.humidity,'室内湿度','droplets'],[lights+' 盏','灯光开启','lightbulb'],[watts==null?null:watts+' W',m.demo?'当前功率':'电表功率','zap']].filter(x=>x[0]!=null).map(([v,n,ic])=>btn('',()=>a.go(ic==='zap'?3:1),n,i(ic,18),E('span','',v,E('small','',n))))),
-    title('快捷场景',jump(2,'全部')),scenes(),title('常用设备',jump(1,'房间')),tiles(favs)]
+    title('快捷场景',jump(2,'全部')),scenes(),title('常用设备',E('div','t-actions',btn('t-more',()=>a.ui({editing:!u.editing}),u.editing?'完成':'编辑'),!u.editing&&jump(1,'房间'))),
+    u.editing?E('div','t-edit',E('small','','拖动左上角排序，或点按前移、后移'),E('div','t-grid',...favs.map(editTile)),
+     title('添加设备'),E('div','t-adds',...ds.filter(d=>!u.favs.includes(d.id)).map(d=>btn('t-pane',()=>a.star(d.id),'添加 '+d.room+d.name,'＋ '+d.room+' · '+d.name)),favs.length===ds.length&&E('small','','已添加所有设备'))):tiles(favs)]
  }else if(u.p===1){
   const rooms=['全部',...new Set(ds.map(d=>d.room))]
-  page=[E('div','t-segs',...rooms.map(s=>btn(u.room===s?'t-chosen':'',()=>a.ui({room:s}),s))),...rooms.slice(1).filter(r=>u.room==='全部'||r===u.room).flatMap(r=>{let arr=ds.filter(d=>d.room===r);return[title(r,E('small','',arr.filter(x=>x.on).length+' / '+arr.length+' 开启')),tiles(arr)]})]
+  page=[E('div','t-segs',...rooms.map(s=>btn(u.room===s?'t-chosen':'',()=>a.ui({room:s}),s))),...rooms.slice(1).filter(r=>u.room==='全部'||r===u.room).map(roomBlock)]
   if(!ds.length)page.push(blank('没有匹配的可控实体'))
  }else if(u.p===2){
   page=[scenes(true),title('本次操作'),m.logs.length?E('div','t-pane t-list',...m.logs.slice(0,6).map(x=>row(x.name,x.last,'history'))):blank('尚未执行场景或自动化')]
@@ -106,7 +192,7 @@ function renderHome(h,u,m,a){
   page=[E('small','',rs.filter(r=>r.on).length+' 个已启用 · '+rs.length+' 个自动化'),...rs.map(r=>E('div','t-pane t-rule',text(r.name,r.offline?'不可用':'最近触发 · '+r.last),btn('t-circle',toggle('run',r),'执行'+r.name,i('play',16)),btn('t-switch '+(r.on?'t-yes':''),toggle('rule',r),(r.on?'停用':'启用')+r.name,E('span','')))),!rs.length&&blank('暂无自动化')]
  }else{
   page=[E('div','t-pane t-list',row('Home Assistant',m.demo?'演示 · 未连接':m.online?'已连接':'连接中断','radio'),row('可控实体',ds.length,'blocks'),row('不可用',ds.filter(x=>x.offline).length,'circle-alert'),row('Taco · 存储','未接入','hard-drive'),row('Tailscale','未检测','globe')),
-   title('外观'),E('div','t-pane t-list',row('壁纸',segments(['暮色','海蓝','夜幕'],u.theme,'theme'),'image')),m.demo&&btn('t-pane t-wide',a.reset,'还原演示数据'),!m.demo&&btn('t-pane t-wide',a.exit,'退出登录')]
+   title('外观'),E('div','t-pane t-list',row('壁纸',segments(['暮色','海蓝','夜幕'],u.pics?.$home?-1:u.theme,'theme'),'image'),row('本机照片',gallery(),'image'),E('small','t-private','照片仅保存在当前浏览器。选择预设壁纸可移除自定义照片。')),m.demo&&btn('t-pane t-wide',a.reset,'还原演示数据'),!m.demo&&btn('t-pane t-wide',a.exit,'退出登录')]
  }
  const d=ds.find(x=>x.id===u.id),isFav=d&&u.favs.includes(d.id)
  let overlay
@@ -114,17 +200,20 @@ function renderHome(h,u,m,a){
   const k=d?.kind,live=d?.on&&!d.offline
   const val=d?.v??d?.min??0,ratio=d?(val-d.min)/(d.max-d.min)*100:0
   overlay=h('div',{className:'t-dim',onClick:e=>{if(e.target===e.currentTarget)a.close()}},
-   h('div',{className:'t-panel',role:'dialog','aria-modal':true,'aria-label':d?d.name:'确认操作'},
-   E('div','t-title',d?btn('t-circle',()=>a.ui({favs:isFav?u.favs.filter(id=>id!==d.id):[d.id,...u.favs]}),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
+   h('div',{className:'t-panel'+(u.quick?' t-quick':''),role:'dialog','aria-modal':true,'aria-label':d?d.name:'确认操作'},
+   E('div','t-title',d?btn('t-circle',()=>a.star(d.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
    d?E('div','t-detail',E('small','',d.room),E('h2','',d.name),
     d.toggle===false?E('span','t-circle',i(d.icon,26)):btn('t-big '+(live?'t-lit':''),toggle('toggle',d),d.on?'关闭设备':'开启设备',i(d.icon,38)),
     E('strong','t-value',status(d)),
     d.range&&!d.offline&&E('div','t-slider',h('input',{type:'range',min:d.min,max:d.max,step:d.step,defaultValue:val,key:d.id+val,'aria-label':d.name+'调节',style:{'--fill':ratio+'%'},onInput:e=>a.slide(d,e.currentTarget)}),E('div','t-title',E('small','',d.min+d.unit),E('small','',d.max+d.unit))),
-    E('small','',isFav?'已收藏到首页':'点按星标添加到首页')):
-   E('div','t-detail',E('h2','',u.confirm.name),E('p','','这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
+    u.quick&&d.range&&!d.offline?E('div','t-presets',...[.2,.5,.8].map(x=>{
+     const value=+Math.min(d.max,d.min+Math.round((d.max-d.min)*x/d.step)*d.step).toFixed(2)
+     return btn('t-circle',()=>a.act('set',d.id,value),value+d.unit)
+    })):E('small','',isFav?'已收藏到首页':'点按星标添加到首页')):
+   E('div','t-detail',E('h2','',u.confirm.name),u.confirm.group&&E('div','t-affected',...u.confirm.targets.map(x=>E('span','',x.name))),E('p','',u.confirm.group?(m.demo?'演示模式。':'真实设备。')+(u.confirm.op==='lights'?'仅开启上列灯光。':'跳过插座、窗帘和离线设备。'):'这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
  }
  return E('div','t-frame t-hue'+u.theme,
- h('canvas',{className:'t-art','aria-hidden':true}),E('div','t-haze'),
+ h('canvas',{className:'t-art','aria-hidden':true}),u.pics?.$home&&h('img',{className:'t-custom',alt:'',src:u.pics.$home}),E('div','t-haze'),
  h('div',{className:'t-content',inert:overlay?true:undefined},
  E('header','t-top',E('strong','',i('house',22),'Taco Home'),btn('t-badge',()=>a.go(5),'中枢状态',E('b',m.demo?'':m.online?'t-green':'t-red'),m.demo?'演示模式':m.online?(m.readOnly?'只读模式':'已连接'):'已断开')),
  E('nav','t-nav t-pane',...tabs.map((t,n)=>btn(u.p===n?'t-active':'',()=>a.go(n),t,i(icons[n],21),E('span','',t)))),
@@ -132,11 +221,28 @@ function renderHome(h,u,m,a){
 }
 function controller(root,h,render,settings={}){
  let m=settings.model||demo(),u={p:0,room:'全部',theme:0,period:1,sample:null,id:null,confirm:null,msg:'',favs:m.devices.slice(0,6).map(d=>d.id)}
+ const localKey='taco-home:v2:'+(m.demo?'demo':'ha')
+ const stored=preferences(localKey)
+ u.theme=stored.theme;u.pics=stored.pics
+ if(stored.favs)u.favs=stored.favs
+ let layoutSet=!!stored.favs,press=null,sort=null,suppressUntil=0
+ function persist(){
+  try{localStorage.setItem(localKey,JSON.stringify({theme:u.theme,pics:u.pics,favs:layoutSet?u.favs:null}));return true}
+  catch{return false}
+ }
+ function changePhoto(room,src){
+  if(cleaned)return
+  const old=u.pics,key=room||'$home'
+  u.pics={...old,[key]:src}
+  if(!src)delete u.pics[key]
+  if(!persist()){u.pics=old;notice('本机存储不可用，请检查空间或使用较小的照片');return}
+  notice(src?'已在本机保存背景':'已恢复预设背景')
+ }
  const find=s=>root.querySelector(s),motion=()=>typeof matchMedia==='undefined'||!matchMedia('(prefers-reduced-motion: reduce)').matches
  let origin=null,msgTimer,pageTimer,clock,dragging=false,cleaned=false
  const locks=new Set()
  function paint(){
-  if(cleaned||dragging)return
+  if(cleaned||dragging||sort||press)return
   render(renderHome(h,u,m,a))
 
   if(!settings.icons)requestAnimationFrame(()=>{if(cleaned)return;let canvas=find('canvas');if(canvas&&!canvas.dataset.ready){landscape(canvas);canvas.dataset.ready='1'}})
@@ -144,10 +250,16 @@ function controller(root,h,render,settings={}){
   if(c&&!c.dataset.ready){landscape(c);c.dataset.ready='1'}
   settings.icons?.()
  }
- function ui(change){Object.assign(u,change);paint()}
+ function ui(change){
+  Object.assign(u,change)
+  if('theme' in change)delete u.pics.$home
+  if('favs' in change)layoutSet=true
+  if(('theme' in change||'favs' in change)&&!persist())notice('无法写入本机，仅本次生效')
+  else paint()
+ }
  function notice(msg){clearTimeout(msgTimer);ui({msg});msgTimer=setTimeout(()=>ui({msg:''}),2300)}
  function go(p){clearTimeout(pageTimer);if(p===u.p)return
-  const swap=()=>{ui({p});const page=find('.t-page');if(settings.scroll)settings.scroll();if(motion())page?.animate?.([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:175,easing:'ease-out'})}
+  const swap=()=>{ui({p,editing:false});const page=find('.t-page');if(settings.scroll)settings.scroll();if(motion())page?.animate?.([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:175,easing:'ease-out'})}
   if(!motion())return swap()
   find('.t-page')?.animate?.([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-6px)'}],{duration:105,easing:'ease-out'})
   pageTimer=setTimeout(swap,105)
@@ -159,15 +271,15 @@ function controller(root,h,render,settings={}){
   const anim=target.animate([{transform:t,borderRadius:'25px',opacity:.68},{transform:'none',borderRadius:'32px',opacity:1}],{duration:back?295:415,direction:back?'reverse':'normal',easing:back?'cubic-bezier(.7,0,.85,.45)':'cubic-bezier(.17,.84,.23,1)',fill:'both'})
   return anim
  }
- function detail(id,el){
+ function detail(id,el,quick=false){
   clearTimeout(pageTimer);origin=el.getBoundingClientRect()
   const box=root.getBoundingClientRect()
   root.style.setProperty('--anchor',Math.max(22,Math.min(box.height-400,Math.max(-box.top+12,origin.top-box.top-140)))+'px')
-  ui({id});requestAnimationFrame(()=>{if(!cleaned&&u.id===id){fly(false);find('.t-close')?.focus({preventScroll:true})}})
+  ui({id,quick});requestAnimationFrame(()=>{if(!cleaned&&u.id===id){fly(false);find('.t-close')?.focus({preventScroll:true})}})
  }
  function close(){
   dragging=false
-  const id=u.id;const done=()=>{origin=null;ui({id:null,confirm:null});Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)?.querySelector('button')?.focus({preventScroll:true})}
+  const id=u.id;const done=()=>{origin=null;ui({id:null,confirm:null,quick:false});Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)?.querySelector('button')?.focus({preventScroll:true})}
   const anim=id&&fly(true);if(anim)anim.finished.then(done,done);else done()
  }
  async function act(op,id,value,approved=false){
@@ -199,20 +311,128 @@ function controller(root,h,render,settings={}){
    else paint()
   }
  }
- const a={ui,go,detail,close,act,slide,accept:()=>{let c=u.confirm;ui({confirm:null});if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=demo();ui({p:0,room:'全部',favs:m.devices.slice(0,6).map(d=>d.id),sample:null});notice('已还原演示数据')}}
- const key=e=>{if(e.key==='Escape'&&(u.id||u.confirm)){dragging=false;close()}}
- const cancel=()=>{if(dragging){dragging=false;paint()}}
- root.addEventListener('keydown',key);root.addEventListener('pointercancel',cancel)
+ function group(room,op){
+  if(!m.online||m.readOnly)return notice('当前无法操作设备')
+  const targets=roomTargets(m.devices,room,op).map(({id,name})=>({id,name}))
+  if(!targets.length)return notice('没有需要操作的设备')
+  clearTimeout(pageTimer)
+  ui({confirm:{name:room+' · '+(op==='lights'?'开灯':'一键关闭'),targets,group:true,room,op}})
+  requestAnimationFrame(()=>find('.t-close')?.focus({preventScroll:true}))
+ }
+ async function runGroup(c){
+  if(!m.online||m.readOnly)return notice('当前无法操作设备')
+  const valid=roomTargets(m.devices,c.room,c.op)
+  const targets=c.targets.map(t=>valid.find(d=>d.id===t.id&&d.name===t.name))
+  if(targets.some(d=>!d||locks.has(d.id)))return notice('房间状态有变化，请重新确认')
+  if(m.demo){
+   targets.forEach(d=>perform(m,'toggle',d.id))
+   notice('已模拟操作 '+targets.length+' 台设备');return
+  }
+  const result=await Promise.all(targets.map(async d=>{
+   let timer;locks.add(d.id)
+   try{
+    if(!m.online||m.readOnly)return false
+    await Promise.race([settings.send('toggle',d),new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error()),8500)})])
+    return true
+   }catch{return false}finally{clearTimeout(timer);locks.delete(d.id)}
+  }))
+  notice('已提交 '+result.filter(Boolean).length+' / '+targets.length+' 台设备的指令')
+ }
+ const a={ui,go,detail,close,act,slide,group,
+  photo:room=>choosePhoto(room,src=>changePhoto(room,src),notice),clearPic:room=>changePhoto(room,null),
+  star:id=>ui({favs:u.favs.includes(id)?u.favs.filter(x=>x!==id):[id,...u.favs]}),
+  move:(from,to)=>ui({favs:ordered(u.favs,from,to)}),
+  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=demo();ui({p:0,room:'全部',editing:false,sample:null});notice('已还原设备，保留外观和收藏')}}
  let touch
- const down=e=>{touch=e.target.closest?.('.t-panel')&&e.target.tagName!=='INPUT'?[e.clientX,e.clientY]:null}
- const up=e=>{if(touch&&e.clientY-touch[1]>85&&Math.abs(e.clientX-touch[0])<60&&u.id)close();touch=null}
- root.addEventListener('pointerdown',down);root.addEventListener('pointerup',up)
+ function release(){
+  if(press)clearTimeout(press.timer)
+  press=null
+ }
+ function clearSort(){
+  if(!sort)return
+  const {card,target,raf}=sort
+  cancelAnimationFrame(raf)
+  card.classList.remove('t-moving');card.style.transform=''
+  target?.classList.remove('t-drop');sort=null
+ }
+ function cancel(){
+  const pending=!!(sort||dragging)
+  release();clearSort();dragging=false;touch=null
+  if(pending)paint()
+ }
+ const key=e=>{if(e.key==='Escape'){cancel();if(u.id||u.confirm)close();else if(u.editing)ui({editing:false})}}
+ function place(){
+  if(!sort)return
+  const {card,x,y,dx,dy,originY}=sort
+  const target=document.elementFromPoint(x,y)?.closest('[data-sort]')
+  card.style.transform='translate('+(x-dx)+'px,'+(y-dy+window.scrollY-originY)+'px) scale(1.025)'
+  sort.target?.classList.remove('t-drop')
+  sort.target=target&&root.contains(target)&&target!==card?target:null
+  sort.target?.classList.add('t-drop')
+ }
+ function scrollDrag(){
+  if(!sort)return
+  const y=sort.y
+  const speed=y<62?-7:y>window.innerHeight-92?7:0
+  if(speed){window.scrollBy(0,speed);place()}
+  sort.raf=requestAnimationFrame(scrollDrag)
+ }
+ function down(e){
+  if(!e.isPrimary||e.button!==0)return
+  const t=e.target
+  suppressUntil=0
+  touch=t.closest('.t-panel')&&t.tagName!=='INPUT'?[e.clientX,e.clientY]:null
+  if(u.editing&&t.closest('.t-grip')){
+   e.preventDefault()
+   const card=t.closest('[data-sort]')
+   sort={card,id:e.pointerId,dx:e.clientX,dy:e.clientY,x:e.clientX,y:e.clientY,originY:window.scrollY}
+   root.setPointerCapture?.(e.pointerId)
+   card.classList.add('t-moving');scrollDrag();return
+  }
+  const tile=t.closest('[data-device]')
+  if(!tile||u.id||u.confirm||u.editing)return
+  press={x:e.clientX,y:e.clientY,id:e.pointerId,timer:setTimeout(()=>{
+   press=null
+   if(!root.contains(tile)||cleaned)return
+   suppressUntil=Date.now()+900
+   detail(tile.dataset.device,tile,true)
+  },430)}
+ }
+ function move(e){
+  if(press&&press.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>9){release();suppressUntil=Date.now()+500}
+  if(sort&&sort.id===e.pointerId){sort.x=e.clientX;sort.y=e.clientY;place()}
+ }
+ function up(e){
+  if(press?.id===e.pointerId)release()
+  if(sort&&sort.id===e.pointerId){
+   move(e)
+   const from=sort.card.dataset.sort,to=sort.target?.dataset.sort
+   clearSort();suppressUntil=Date.now()+400
+   if(to)a.move(from,to);else paint()
+   return
+  }
+  if(touch&&e.clientY-touch[1]>85&&Math.abs(e.clientX-touch[0])<60&&u.id)close()
+  touch=null
+ }
+ function block(e){
+  if(e.type==='contextmenu'?!!e.target.closest('.t-device,.t-grip'):e.detail!==0&&Date.now()<suppressUntil){
+   e.preventDefault();e.stopImmediatePropagation()
+  }
+ }
+ const events={keydown:key,pointercancel:cancel,pointerdown:down,pointermove:move,pointerup:up,contextmenu:block,click:block}
+ for(const [type,fn] of Object.entries(events))root.addEventListener(type,fn,true)
+ window.addEventListener('blur',cancel)
+ window.addEventListener('pointerup',release)
  clock=setInterval(()=>{if(u.p===0&&!u.id&&!u.confirm)paint()},60000)
  paint()
  return {update(data){if(!data.online||!data.devices.some(d=>d.id===u.id)){dragging=false;u.id=null;origin=null}
- if(!data.online)u.confirm=null
- if(!m.devices.length&&data.devices.length)u.favs=data.devices.slice(0,6).map(d=>d.id)
- m={...data,logs:m.logs};paint()},destroy(){cleaned=true;root.removeEventListener('pointerdown',down);root.removeEventListener('pointerup',up);clearInterval(clock);clearTimeout(msgTimer);clearTimeout(pageTimer);root.removeEventListener('keydown',key);root.removeEventListener('pointercancel',cancel)}}
+ if(!data.online){release();clearSort();u.confirm=null}
+ if(!layoutSet&&!m.devices.length&&data.devices.length)u.favs=data.devices.slice(0,6).map(d=>d.id)
+ m={...data,logs:m.logs};paint()},destroy(){cleaned=true;release();clearSort()
+  for(const [type,fn] of Object.entries(events))root.removeEventListener(type,fn,true)
+  window.removeEventListener('blur',cancel);window.removeEventListener('pointerup',release)
+  clearInterval(clock);clearTimeout(msgTimer);clearTimeout(pageTimer)
+ }}
 }
 function mount(){
  const paths={
