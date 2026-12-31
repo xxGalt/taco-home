@@ -1,0 +1,18 @@
+{
+  "name": "Taco Home · 智能家庭中枢",
+  "short_name": "Taco Home",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#203453",
+  "background_color": "#172943",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}
