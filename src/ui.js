@@ -102,8 +102,9 @@ function perform(m,op,id,value){
  if(op==='scene'){
   const index=m.scenes.findIndex(x=>x.id===id)
   const changes=[{0:80,1:25,2:85,4:0},{0:0,1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0},{0:15,2:0,3:35,6:0},{0:0,1:0,2:0,3:0,4:10,5:0,6:0,7:0,8:0},{2:100,4:0,6:80}][index]
-  Object.entries(changes).forEach(([n,v])=>{if(v)perform(m,'set',m.devices[n].id,v);else m.devices[n].on=false})
-  if(index===2)Object.assign(m.devices[3],{playing:true})
+  Object.entries(changes).forEach(([n,v])=>{if(v||m.devices[n].kind==='cover')perform(m,'set',m.devices[n].id,v);else m.devices[n].on=false})
+  if(index===2)m.devices[3].playing=true
+  if(!m.devices[3].on)m.devices[3].playing=false
   for(const x of m.devices)if(!x.on)x.deadline=0
   m.logs.unshift({name:m.scenes[index].name+' · 场景',last:new Date().toLocaleTimeString('zh-CN')})
  }
@@ -219,7 +220,16 @@ function renderHome(h,u,m,a){
   btn('t-main',e=>a.detail(d.id,e.currentTarget.parentElement),d.room+d.name+'详情',E('span','t-kicker',u.p===1&&!u.mode?'':d.room),text(d.name,(u.pending?.has(d.id)?'等待响应':status(d))+timeLeft(d))),
   d.toggle===false?E('span','t-circle t-power',i(d.icon,23)):btn('t-circle t-power',toggle('toggle',d),(d.on?'关闭':'开启')+d.name,i(d.icon,23)))
  const tiles=arr=>arr.length?E('div','t-grid',...arr.map(tile)):blank('暂无设备，在房间中选择设备并收藏。')
- const scenes=(all=false)=>ss.length?E('div',all?'t-grid t-fullsc':'t-scenes',...(all||!suggested?ss:[suggested,...ss.filter(x=>x!==suggested)]).slice(0,all?ss.length:4).map((s,n)=>btn('t-pane t-sc'+(!all&&s===suggested?' t-pick-sc':''),toggle('scene',s),s.name,E('span','t-sico t-c'+ss.indexOf(s)%4,i(s.icon,20)),all?text(s.name,s.desc||'点按执行'):s.name))):blank('暂无可用场景')
+ const selected=ss.find(s=>s.id===u.activeScene&&!s.offline)
+ const quick=(suggested?[suggested,...ss.filter(s=>s!==suggested)]:ss).slice(0,4)
+ // Keep the tapped tile in place. A scene picked from the full list can occupy slot four.
+ if(selected&&!quick.includes(selected))quick[3]=selected
+ const scenes=(all=false)=>ss.length?E('div',all?'t-grid t-fullsc':'t-scenes',
+  ...(all?ss:quick).map(s=>h('button',{
+   type:'button',key:s.id,className:'t-pane t-sc t-c'+(ss.indexOf(s)%4),
+   'aria-label':s.name,'aria-pressed':String(s===selected),onClick:toggle('scene',s)
+  },E('span','t-sico',i(s.icon,20)),all?text(s.name,s.desc||'点按执行'):s.name))
+ ):blank('暂无可用场景')
  const jump=(page,label)=>btn('t-more',()=>a.go(page),label,label,i('chevron-right',15))
  const segments=(items,value,key)=>E('div','t-segs',...items.map((s,n)=>btn(value===n?'t-chosen':'',()=>a.ui({[key]:n,sample:null}),s)))
  const gallery=(room='')=>{
@@ -265,6 +275,7 @@ function renderHome(h,u,m,a){
   const welcome=E('div','t-welcome',E('div','t-date',dateStr,'  ·  ',timeStr),
     E('h1','',greeting+'，欢迎回家'),m.weather&&E('div','t-weather',i('cloud-sun',22),m.weather))
   const deck=E('div','t-deck',title('快捷场景',jump(2,'全部')),scenes(),
+    selected?E('small','t-recommend',i('history',13),m.demo?'已模拟执行':'已提交','「'+selected.name+'」'):
     suggested&&E('small','t-recommend',i('sparkles',13),members.length&&members.every(x=>x.state==='away')?'全员离家 · 推荐':'当前时段推荐','「'+suggested.name+'」'))
   const favorites=E('div','t-favourites',title('常用设备',E('div','t-actions',btn('t-more',()=>a.ui({editing:!u.editing}),u.editing?'完成':'编辑'),!u.editing&&jump(1,'房间'))),
     u.editing?E('div','t-edit',E('small','','拖动左上角排序，或点按前移、后移'),E('div','t-grid',...favs.map(editTile)),
@@ -380,7 +391,10 @@ function renderHome(h,u,m,a){
  ...background,
  h('div',{className:'t-content',inert:overlay?true:undefined},
  E('header','t-top',E('strong','',i('house',22),'Taco Home'),btn('t-badge',()=>a.go(4),'中枢状态',E('b',m.demo?'':m.online?'t-green':'t-red'),m.demo?'演示模式':m.online?(m.readOnly?'只读模式':'已连接'):'已断开')),
- E('nav','t-nav t-pane',...tabs.map((t,n)=>btn(u.p===n?'t-active':'',()=>a.go(n),t,i(icons[n],21),E('span','',t)))),
+ E('nav','t-nav t-pane',...tabs.map((t,n)=>h('button',{
+  key:t,type:'button',className:u.p===n?'t-active':'',onClick:()=>a.go(n),
+  title:t,'aria-label':t,'aria-current':u.p===n?'page':undefined
+ },i(icons[n],27)))),
  E('main','t-page',u.p!==0&&E('h1','',tabs[u.p]),...page)),overlay,h('div',{'aria-live':'polite',className:'t-toast'},u.msg))
 }
 function controller(root,h,render,settings={}){
@@ -518,6 +532,7 @@ function controller(root,h,render,settings={}){
   const item=[...m.devices,...m.scenes,...m.rules].find(x=>x.id===id)
   if(!item||item.offline||!m.online)return notice('当前不可用，未发送操作')
   if(m.readOnly)return notice('当前为只读模式，未发送操作')
+  if(op==='scene'&&m.scenes.some(s=>locks.has(s.id)))return notice('正在提交场景，请稍候')
   if(locks.has(id))return notice('等待设备响应')
   if(!m.demo&&!approved&&(['scene','run','rule','timer','clean'].includes(op)||['switch','cover'].includes(item.kind)&&op!=='stop')){
    clearTimeout(pageTimer);origin=null;root.style.setProperty('--anchor',Math.max(30,Math.min(root.offsetHeight-335,-root.getBoundingClientRect().top+90))+'px');ui({id:null,confirm:{op,id,value,name:item.name+(op==='timer'?(value?' · '+value+' 分后关闭':' · 取消定时'):''),wasOn:item.on}});find('.t-close')?.focus({preventScroll:true});return
@@ -526,6 +541,7 @@ function controller(root,h,render,settings={}){
   const name=item.name+' · '+action
   if(m.demo){
    perform(m,op,id,value)
+   if(op==='scene')u.activeScene=id
    if(!['scene','run'].includes(op))record(name)
    saveTimers()
    if(['scene','run','timer'].includes(op))notice('已模拟 · '+name)
@@ -534,6 +550,7 @@ function controller(root,h,render,settings={}){
   }
   const result=await sendChecked(op,item,value)
   if(cleaned)return
+  if(op==='scene'&&result==='已提交'&&m.online)u.activeScene=id
   record(name+' · '+result)
   notice(item.name+' · '+result)
  }
@@ -599,7 +616,7 @@ function controller(root,h,render,settings={}){
   photo:room=>choosePhoto(room,src=>changePhoto(room,src),notice),clearPic:room=>changePhoto(room,null),
   star:id=>ui({favs:u.favs.includes(id)?u.favs.filter(x=>x!==id):[id,...u.favs]}),
   move:(from,to)=>ui({favs:ordered(u.favs,from,to)}),
-  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=demo();saveTimers();ui({p:0,room:'全部',editing:false,sample:null});notice('已还原设备，保留外观和收藏')}}
+  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=demo();saveTimers();ui({p:0,room:'全部',editing:false,sample:null,activeScene:null});notice('已还原设备，保留外观和收藏')}}
  let touch
  function release(){
   if(press)clearTimeout(press.timer)
@@ -686,7 +703,7 @@ function controller(root,h,render,settings={}){
  clock=setInterval(tick,1000)
  paint()
  return {update(data){if(u.previewing&&(!data.online||!data.devices.some(d=>d.id===u.id&&!d.offline)))stopCamera();if(!data.online||!data.devices.some(d=>d.id===u.id)){dragging=false;u.id=null;origin=null}
- if(!data.online){release();clearSort();u.confirm=null}
+ if(!data.online){release();clearSort();u.confirm=null;u.activeScene=null}
  if(!layoutSet&&!m.devices.length&&data.devices.length)u.favs=data.devices.slice(0,6).map(d=>d.id)
  m={...data,logs:m.logs};paint()},destroy(){cleaned=true;stopCamera();release();clearSort()
   for(const [type,fn] of Object.entries(events))root.removeEventListener(type,fn,true)

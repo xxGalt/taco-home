@@ -72,6 +72,11 @@ function check(demo,perform,adapt,command,renderHome,controller){
  const walk=node=>node?.tag?[node,...node.children.flatMap(walk)]:[]
  let go
  const nodes=walk(renderHome(h,ui,v4,{go:(...args)=>{go=args}}))
+ ok(!nodes.some(n=>n.props['aria-pressed']==='true'),'推荐场景不冒充已执行场景')
+ for(const p of [0,2]){
+  const chosen=walk(renderHome(h,{...ui,p,activeScene:'s4'},v4,{})).filter(n=>n.props['aria-pressed']==='true')
+  ok(chosen.length===1&&chosen[0].props['aria-label']==='起床','首页与智能页同步场景 '+p)
+ }
  ok(nodes.find(n=>n.tag==='nav').children.length===5,'五项导航')
  nodes.find(n=>n.props['aria-label']==='灯光开启').props.onClick()
  ok(go[0]===1&&go[1].kind==='light'&&go[1].only,'从首页进入已开灯光')

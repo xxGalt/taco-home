@@ -17,12 +17,12 @@ for (const engine of [chromium, webkit]) {
    const metrics=await page.evaluate(()=>({
     overflow:document.documentElement.scrollWidth-innerWidth,
     centers:[...document.querySelectorAll('nav button')].map(b=>{
-     const r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect(),t=b.querySelector('span').getBoundingClientRect()
-     return [Math.abs(i.top+i.height/2-r.top-r.height/2),t.bottom-r.bottom]
+     const r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect()
+     return [Math.abs(i.top+i.height/2-r.top-r.height/2),Math.abs(i.left+i.width/2-r.left-r.width/2),i.width,b.textContent,b.getAttribute('aria-label')]
     })
    }))
    console.log(engine.name(),width,JSON.stringify(metrics))
-   assert.ok(metrics.overflow<=1 && metrics.centers.every(([delta,bottom])=>delta<1&&bottom<=1))
+   assert.ok(metrics.overflow<=1 && metrics.centers.every(([dy,dx,size,label,aria])=>dy<1&&dx<1&&size>=26&&!label&&aria))
   }
   await page.setViewportSize({width:390,height:844})
   await click('灯光开启')
@@ -76,6 +76,36 @@ for (const engine of [chromium, webkit]) {
   await click('清扫')
   await page.getByText('清扫中',{exact:true}).first().waitFor()
   await click('关闭详情')
+  await click('首页')
+  const selected=page.locator('.t-sc[aria-pressed="true"]')
+  assert.equal(await selected.count(),0)
+  const names=await page.locator('.t-scenes .t-sc').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))
+  assert.equal(names.length,4)
+  await page.setViewportSize({width:390,height:844})
+  for(const name of [...names,names[0]]){
+   await click(name)
+   assert.equal(await selected.getAttribute('aria-label'),name)
+   assert.ok((await page.locator('.t-recommend').textContent()).includes(name))
+   assert.ok(await selected.evaluate(el=>getComputedStyle(el).boxShadow.split('inset').length>=3&&getComputedStyle(el).boxShadow.includes('19px')))
+   assert.ok(await page.locator('.t-scenes .t-sc[aria-pressed="false"] .t-sico').evaluateAll(icons=>
+     icons.length===3&&icons.every(icon=>/^rgba\(255, 255, 255, 0\.1/.test(getComputedStyle(icon).backgroundColor))))
+  }
+  await click('智能')
+  assert.equal(await selected.getAttribute('aria-label'),names[0])
+  const extra=(await page.locator('.t-fullsc .t-sc').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).find(name=>!names.includes(name))
+  assert.ok(extra)
+  await click(extra)
+  await click('首页')
+  assert.equal(await selected.getAttribute('aria-label'),extra)
+  assert.equal(await page.locator('.t-scenes .t-sc').count(),4)
+  await click('智能')
+  await click('观影')
+  await click('首页')
+  assert.match(await page.locator('[data-device="light.demo_0"]').textContent(),/15%/)
+  await click('离家')
+  assert.match(await page.locator('[data-device="light.demo_0"]').textContent(),/已关闭/)
+  await click('回家')
+  assert.match(await page.locator('[data-device="light.demo_0"]').textContent(),/80%/)
   assert.deepEqual(errors,[])
  } finally { await browser.close() }
 }
