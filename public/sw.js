@@ -1,4 +1,4 @@
-const prefix='taco-shell-',name=prefix+'0.4.1'
+const prefix='taco-shell-',name=prefix+'0.5.0'
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(name)
  const res=await fetch('/',{cache:'reload'})

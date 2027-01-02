@@ -1,3 +1,4 @@
+import {samplePlan,decodePlan,planArt,planDemo} from './src/plan.js'
 import {demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
 import {adapt,command} from './src/adapter.js'
 function check(demo,perform,adapt,command,renderHome,controller){
@@ -85,6 +86,15 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(walk(renderHome(h,{...ui,sleeping:true},v4,{})).some(n=>n.props['aria-label']==='唤醒控制台'),'待机页面和唤醒按钮')
  const cam=adapt({'camera.a':{state:'idle',attributes:{}}}).devices[0]
  ok(!cam.toggle&&blocked('toggle',cam),'摄像头仅允许私网预览')
+ const rooms=decodePlan(samplePlan)
+ ok(rooms.length===4&&planArt(rooms,'L').startsWith('data:image/svg+xml,'),'内置示例平面图')
+ ok(!decodePlan('<svg>')&&!decodePlan('Laa')&&!decodePlan(samplePlan+'-'+samplePlan),'拒绝错误和重复的房间')
+ const mapState={...ui,mapMode:true,plan:rooms,zone:'L',art:planArt(rooms,'L'),bindings:{},pending:new Set()}
+ const mapNodes=walk(renderHome(h,mapState,fresh,{}))
+ ok(mapNodes.filter(n=>n.props['data-zone']).length===4,'房间点击范围独立')
+ ok(mapNodes.filter(n=>n.props['data-device']).every(n=>fresh.devices.some(d=>d.room==='客厅'&&d.id===n.props['data-device'])),'设备按房间隔离')
+ ok(roomTargets(fresh.devices,['客厅','餐厅'],'dark').every(d=>d.kind==='light'&&d.on),'关灯排除非灯设备')
+ ok(roomTargets([{room:'未分配',kind:'light',on:true}],['未分配'],'dark').length===0,'禁止组合区域操作未分配设备')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))

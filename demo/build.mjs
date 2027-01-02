@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 function build(files){
- const app=files["src/ui.js"].split('\nexport {')[0]+'\n'+files["demo/mount.js"]+'\nmount()\n'
+ const app=files['src/plan.js'].split('\nexport {')[0]+'\n'+files["src/ui.js"].replace(/^import .*\n/,'').split('\nexport {')[0]+'\n'+files["demo/mount.js"]+'\nmount()\n'
  const index=`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -24,6 +24,6 @@ function build(files){
 }
 
 const files={}
-for(const key of ['src/ui.js','src/style.css','public/icon.svg','public/manifest.webmanifest','demo/mount.js'])files[key]=readFileSync(key,'utf8')
+for(const key of ['src/plan.js','src/ui.js','src/style.css','public/icon.svg','public/manifest.webmanifest','demo/mount.js'])files[key]=readFileSync(key,'utf8')
 mkdirSync('dist-demo',{recursive:true})
 for(const [key,value] of Object.entries(build(files)))writeFileSync('dist-demo/'+key,value)

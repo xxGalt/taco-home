@@ -44,12 +44,13 @@ function mount(){
   for(const [k,v] of Object.entries(props||{})){
    if(v==null||k==='key')continue
    if(k==='disabled'||k==='inert'){if(v)node.setAttribute(k,'');continue}
-   if(k==='style')for(const [name,value] of Object.entries(v))node.style.setProperty(name,value)
-   else if(k==='defaultValue')node.value=v
+   if(k==='style')for(const [name,value] of Object.entries(v))node.style.setProperty(name==='clipPath'?'clip-path':name,value)
+   else if(k==='defaultValue'){if(tag!=='select')node.value=v}
    else if(k.startsWith('on'))node.addEventListener(k.slice(2).toLowerCase(),v)
    else node.setAttribute(k==='className'?'class':k,v)
   }
   for(const child of kids)if(child!=null&&child!==false)node.append(child)
+  if(tag==='select')node.value=props.defaultValue
   return node
  }
  controller(host,h,tree=>host.replaceChildren(tree),{icons:()=>{},scroll:()=>window.scrollTo(0,0)})
