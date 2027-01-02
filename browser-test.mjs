@@ -78,7 +78,7 @@ for (const engine of [chromium, webkit]) {
   assert.ok(await page.getByRole('button',{name:'客厅关灯',exact:true}).isEnabled())
   await click('关闭房间')
   assert.equal(await page.locator('.fp-zoom').count(),0)
-  assert.equal(await page.locator('.hub-overview').count(),1)
+  assert.equal(await page.locator('.hub-overview').count(),0)
   await plan.evaluate(el=>{
     function event(type,id,x){
      el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:id,pointerType:'touch',isPrimary:id===1,clientX:x,clientY:200,button:0}))
@@ -101,7 +101,8 @@ for (const engine of [chromium, webkit]) {
   await page.mouse.up()
   await click('关闭详情')
   await click('切换到卡片')
-  await page.locator('.t-place').first().waitFor({state:'visible'})
+  await page.locator('.t-favourites').waitFor({state:'visible'})
+  assert.equal(await page.locator('.hub-overview').count(),0)
   await click('客厅空调详情')
   await click('制热')
   await click('升高温度')
@@ -126,15 +127,44 @@ for (const engine of [chromium, webkit]) {
   assert.equal(await selected.count(),0)
   const names=await page.locator('.t-scenes .t-sc').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))
   assert.equal(names.length,4)
-  await page.setViewportSize({width:390,height:844})
+  await page.setViewportSize({width:390,height:620})
+  const placeScenes=async()=>{
+   await page.evaluate(()=>{
+    const top=document.querySelector('.t-scenes').getBoundingClientRect().top+scrollY
+    window.scrollTo(0,Math.min(top-60,document.documentElement.scrollHeight-innerHeight-24))
+   })
+   await page.waitForTimeout(120)
+   const y=await page.evaluate(()=>window.scrollY)
+   assert.ok(y>20,'scene test must start on a scrolled page')
+   return y
+  }
+  const assertGlow=async()=>{
+   const style=await page.evaluate(()=>{
+    const a=document.querySelector('.t-sc[aria-pressed="true"]')
+    const b=document.querySelector('.t-sc[aria-pressed="false"]')
+    const icon=node=>getComputedStyle(node.querySelector('.t-sico'))
+    return [getComputedStyle(a).backgroundColor===getComputedStyle(b).backgroundColor,
+     icon(a).backgroundColor===icon(b).backgroundColor,icon(a).boxShadow!==icon(b).boxShadow,
+     icon(a).boxShadow.includes('20px')]
+   })
+   assert.deepEqual(style,[true,true,true,true])
+  }
+  const beforeY=await placeScenes()
+  const beforeTop=(await page.locator('.t-scenes').boundingBox()).y
   for(const name of [...names,names[0]]){
    await click(name)
    assert.equal(await selected.getAttribute('aria-label'),name)
    assert.ok((await page.locator('.t-recommend').textContent()).includes(name))
-   assert.ok(await selected.evaluate(el=>getComputedStyle(el).boxShadow.split('inset').length>=3&&getComputedStyle(el).boxShadow.includes('19px')))
+   await assertGlow()
+   await page.waitForTimeout(90)
+   assert.ok(Math.abs(await page.evaluate(()=>scrollY)-beforeY)<2,'scroll on '+name)
+   assert.ok(Math.abs((await page.locator('.t-scenes').boundingBox()).y-beforeTop)<2,'scene moved '+name)
    assert.ok(await page.locator('.t-scenes .t-sc[aria-pressed="false"] .t-sico').evaluateAll(icons=>
      icons.length===3&&icons.every(icon=>/^rgba\(255, 255, 255, 0\.1/.test(getComputedStyle(icon).backgroundColor))))
   }
+  await page.waitForTimeout(2350)
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-beforeY)<2,'delayed scroll')
+  await page.setViewportSize({width:390,height:844})
   await click('智能')
   assert.equal(await selected.getAttribute('aria-label'),names[0])
   const extra=(await page.locator('.t-fullsc .t-sc').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).find(name=>!names.includes(name))
@@ -152,6 +182,12 @@ for (const engine of [chromium, webkit]) {
   await click('回家')
   assert.match(await page.locator('[data-device="light.demo_0"]').textContent(),/80%/)
   await click('切换到户型')
+  await page.setViewportSize({width:390,height:620})
+  const planY=await placeScenes()
+  await click('离家')
+  await assertGlow()
+  await page.waitForTimeout(150)
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-planY)<2,'map scene scroll')
   await page.setViewportSize({width:390,height:844})
   await click('查看主卧设备')
   assert.ok(await page.locator('.fp-pop').isVisible())
@@ -167,7 +203,15 @@ for (const engine of [chromium, webkit]) {
   await page.goto('http://127.0.0.1:4173/?console=1')
   assert.deepEqual(await page.locator('nav button').evaluateAll(nodes=>nodes.map(b=>b.getAttribute('aria-label'))),['首页','房间','家庭中枢','智能','我的'])
   assert.doesNotMatch(await page.locator('body').innerText(),/能耗|功率|kWh/)
+  await click('家庭中枢')
+  assert.equal(await page.locator('.hub-overview [data-reading]').count(),4)
+  const readings=page.locator('.hub-overview')
+  assert.ok((await readings.boundingBox()).height<85)
+  assert.ok((await readings.boundingBox()).y<(await page.locator('.hub-grid').boundingBox()).y)
+  await page.locator('[data-reading="light.demo_0"]').click()
+  await click('关闭详情')
   await click('卧室已开启设备')
+  assert.equal(await page.locator('[data-reading]').count(),4)
   assert.equal(await page.locator('.hub-card').count(),1)
   await click('清除房间筛选')
   assert.equal(await page.locator('.hub-card').count(),4)
@@ -175,7 +219,9 @@ for (const engine of [chromium, webkit]) {
   assert.match(await page.locator('[data-device="climate.demo_1"]').innerText(),/26/)
   await click('客厅落地灯降低')
   assert.match(await page.locator('[data-device="light.demo_0"]').innerText(),/66%/)
+  assert.equal(await page.locator('[data-reading="light.demo_0"]').innerText(),'66%')
   await click('客厅落地灯关闭')
+  assert.equal(await page.locator('[data-reading]').count(),3)
   assert.equal(await page.locator('.hub-card').count(),3)
   await click('全部设备')
   await click('客厅落地灯开启')
@@ -206,7 +252,7 @@ for (const engine of [chromium, webkit]) {
   await page.locator('.hub-live').waitFor()
   assert.equal(await page.locator('.hub-card').count(),4)
   await click('首页')
-  await click('进入家庭中枢')
+  await click('已开启设备')
   await page.locator('.hub-live').waitFor()
   assert.deepEqual(errors,[])
  } finally { await browser.close() }

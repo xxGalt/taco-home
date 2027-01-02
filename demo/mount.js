@@ -53,5 +53,18 @@ function mount(){
   if(tag==='select')node.value=props.defaultValue
   return node
  }
- controller(host,h,tree=>host.replaceChildren(tree),{icons:()=>{},scroll:()=>window.scrollTo(0,0)})
+ // Replacing the demo tree can discard the scroll anchor and focused scene.
+ // Only navigation should reset the window. Preserve horizontal readings too.
+ function render(tree){
+  const x=window.scrollX,y=window.scrollY
+  const oldTrack=host.querySelector('.hub-track')
+  const left=oldTrack?.scrollLeft||0
+  const scene=document.activeElement?.dataset?.scene
+  host.replaceChildren(tree)
+  const track=host.querySelector('.hub-track')
+  if(track&&left)track.scrollLeft=left
+  if(scene)Array.from(host.querySelectorAll('[data-scene]')).find(b=>b.dataset.scene===scene)?.focus({preventScroll:true})
+  if(window.scrollY!==y||window.scrollX!==x)window.scrollTo(x,y)
+ }
+ controller(host,h,render,{icons:()=>{},scroll:()=>window.scrollTo(0,0)})
 }

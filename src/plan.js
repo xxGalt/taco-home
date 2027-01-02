@@ -92,7 +92,7 @@ function roomPosition(r,x,y){
  return {left:(r.x+r.w*x/100+6)/10.12+'%',top:(r.y+r.h*y/100+6)/9.12+'%'}
 }
 function boardView(h,u,m,a,tools){
- const {E,i,btn,text,status,deck,overview,allRooms,targets}=tools
+ const {E,i,btn,text,status,deck,alertsStrip,allRooms,targets}=tools
  const rooms=u.plan,selected=rooms.find(r=>r.id===u.zone)
  const shapes=[],names=[],markers=[]
  for(const r of rooms){
@@ -144,7 +144,7 @@ function boardView(h,u,m,a,tools){
     h('option',{value:''},'自动 · '+r.areas.join(' / ')),...allRooms.filter(n=>n&&n!=='未分配').map(n=>h('option',{key:n,value:n},n)))),
    E('small','fp-help','点图标控制 · 点名称调节'))
  }
- return E('div','fp-board',map,E('div','fp-aside',deck,panel||overview))
+ return E('div','fp-board',map,E('div','fp-aside',deck,panel||alertsStrip))
 }
 function planDemo(m,rooms){
  const extras={A:['light','床头灯','lamp'],B:['light','台灯','lamp-desk'],K:['light','操作台灯','lightbulb'],

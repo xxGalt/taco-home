@@ -228,7 +228,7 @@ function renderHome(h,u,m,a){
  const scenes=(all=false)=>ss.length?E('div',all?'t-grid t-fullsc':'t-scenes',
   ...(all?ss:quick).map(s=>h('button',{
    type:'button',key:s.id,className:'t-pane t-sc t-c'+(ss.indexOf(s)%4),
-   'aria-label':s.name,'aria-pressed':String(s===selected),onClick:toggle('scene',s)
+   'data-scene':s.id,'aria-label':s.name,'aria-pressed':String(s===selected),onClick:toggle('scene',s)
   },E('span','t-sico',i(s.icon,20)),all?text(s.name,s.desc||'点按执行'):s.name))
  ):blank('暂无可用场景')
  const jump=(page,label)=>btn('t-more',()=>a.go(page),label,label,i('chevron-right',15))
@@ -264,19 +264,33 @@ function renderHome(h,u,m,a){
  const activeRooms=[...new Set(active.map(d=>d.room).filter(name=>name&&name!=='未分配'))]
  const unavailable=ds.filter(d=>d.offline)
  const liveSummary=m.online?active.length+' 台开启':'连接中断'
- const hubIcon=kind=>({light:'lightbulb',climate:'snowflake',media_player:'speaker',cover:'blinds',switch:'plug',vacuum:'circle',fan:'fan',camera:'image'}[kind]||'blocks')
- const summaryRow=(room,arr)=>btn('t-place hub-room',()=>a.go(2,{hubRoom:room}),room+'已开启设备',
-  E('span','',room),E('small','',...Array.from(new Set(arr.map(d=>d.kind))).slice(0,3).map(k=>i(hubIcon(k),15)),arr.length+' 台'),i('chevron-right',14))
- function overview(alertsStrip){
-  const rooms=[...new Set(active.map(d=>d.room))]
-  return E('section','hub-overview t-pane',
-   E('div','t-title',E('h2','','全屋概览'),clockButton),
-   btn('hub-entry',()=>a.go(2),'进入家庭中枢',E('span','',E('b','',liveSummary),E('small','',m.online?activeRooms.length+' 个房间':'重新连接后更新')),
-    E('span','','家庭中枢',i('chevron-right',16))),
-   rooms.length?E('div','hub-rooms',...rooms.slice(0,3).map(room=>summaryRow(room,active.filter(d=>d.room===room))),
-    rooms.length>3&&btn('t-more',()=>a.go(2),'查看全部活动房间','另有 '+(rooms.length-3)+' 个房间',i('chevron-right',14))):
-    m.online&&E('p','hub-calm',ds.length?'目前没有开启的设备':'等待设备接入'),
-   alertsStrip)
+ // Keep this summary independent of the device list filters.
+ function overview(){
+  const groups=new Map()
+  for(const d of active){
+   if(!groups.has(d.room))groups.set(d.room,[])
+   groups.get(d.room).push(d)
+  }
+  const readout=d=>{
+   if(u.pending?.has(d.id))return '响应中'
+   if(d.kind==='camera')return d.state==='recording'?'录像中':'传输中'
+   if(d.kind==='media_player')return d.playing?'播放中':d.state==='paused'?'已暂停':status(d)
+   if(d.kind==='cover'&&['opening','closing'].includes(d.state))return d.state==='opening'?'打开中':'闭合中'
+   if(d.range&&Number.isFinite(d.v))return d.v+(d.unit||(d.kind==='climate'?'°':'%'))
+   return status(d)
+  }
+  const item=d=>{
+   const value=readout(d),label=d.room+d.name+' · '+value
+   return h('button',{type:'button',className:'hub-reading fp-'+d.kind,key:d.id,'data-reading':d.id,
+    'aria-label':label,title:label,onClick:e=>a.detail(d.id,e.currentTarget)},i(d.icon,19),value)
+  }
+  return h('section',{className:'hub-overview t-pane','aria-label':'全屋概览'},
+   E('div','hub-caption',E('h2','','全屋概览'),E('small','',liveSummary)),
+   active.length?E('div','hub-track',...Array.from(groups,([name,items])=>
+    h('div',{className:'hub-cluster',key:name},
+     btn('hub-room',()=>a.ui({scope:'active',hubRoom:u.hubRoom===name?null:name}),name+'已开启设备',name),
+     ...items.map(item)))):
+    E('small','hub-none',!m.online?'等待重新连接':ds.length?'暂无开启的设备':'等待设备接入'))
  }
  function hub(){
   const scope=u.scope||'active',room=u.hubRoom
@@ -325,10 +339,10 @@ function renderHome(h,u,m,a){
      btn('hub-toggle',detail,full+'控制',d.kind==='camera'?'查看':'详情')))
   }
   return E('section','hub-live',
-   E('div','hub-head',E('div','',E('h1','','家庭中枢'),E('p','',liveSummary,
-    m.online?' · '+activeRooms.length+' 个房间':' · 暂停控制',m.readOnly?' · 只读':'')),
+   E('div','hub-head',E('div','',E('h1','','家庭中枢'),E('p','',m.online?activeRooms.length+' 个房间有设备开启':'连接中断 · 暂停控制',m.readOnly?' · 只读':'')),
     alerts.length>0&&btn('hub-attention',()=>a.go(4,{focus:'alerts'}),'查看家庭提醒',i('circle-alert',16),alerts.length+' 条提醒',i('chevron-right',14))),
    E('div','hub-batch',batch('dark','全屋关灯','lightbulb'),batch('climateOff','关闭空调','snowflake')),
+   overview(),
    E('div','hub-toolbar',E('div','hub-tabs',
     section('active','已开启',m.online?active.length:'—'),section('all','全部设备',ds.length),section('offline','不可用',unavailable.length)),
     room&&btn('hub-clear',()=>a.ui({hubRoom:null}),'清除房间筛选',room,i('x',16))),
@@ -355,16 +369,17 @@ function renderHome(h,u,m,a){
   const welcome=E('div','t-welcome',E('div','t-date',dateStr,'  ·  ',timeStr),
     E('h1','',greeting+'，欢迎回家'),m.weather&&E('div','t-weather',i('cloud-sun',22),m.weather))
   const deck=E('div','t-deck',title('快捷场景',jump(3,'全部')),scenes(),
-    selected?E('small','t-recommend',i('history',13),m.demo?'已模拟执行':'已提交','「'+selected.name+'」'):
-    suggested&&E('small','t-recommend',i('sparkles',13),members.length&&members.every(x=>x.state==='away')?'全员离家 · 推荐':'当前时段推荐','「'+suggested.name+'」'))
+    h('small',{className:'t-recommend',role:'status'},
+     selected?i('history',13):suggested&&i('sparkles',13),
+     selected?(m.demo?'已模拟执行':'已提交')+'「'+selected.name+'」':
+      suggested&&(members.length&&members.every(x=>x.state==='away')?'全员离家 · 推荐':'当前时段推荐')+'「'+suggested.name+'」'))
   const favorites=E('div','t-favourites',title('常用设备',E('div','t-actions',btn('t-more',()=>a.ui({editing:!u.editing}),u.editing?'完成':'编辑'),!u.editing&&jump(1,'房间'))),
     u.editing?E('div','t-edit',E('small','','拖动左上角排序，或点按前移、后移'),E('div','t-grid',...favs.map(editTile)),
      title('添加设备'),E('div','t-adds',...ds.filter(d=>!u.favs.includes(d.id)).map(d=>btn('t-pane',()=>a.star(d.id),'添加 '+d.room+d.name,'＋ '+d.room+' · '+d.name)),favs.length===ds.length&&E('small','','已添加所有设备'))):tiles(favs))
-  const summary=overview(alertsStrip)
-  const rail=E('div','t-rail',deck,summary)
+  const rail=E('div','t-rail',deck,alertsStrip)
   if(isMap){
    compactStats=statusBar
-   page=[boardView(h,u,m,a,{E,i,btn,text,status,deck,overview:summary,allRooms,targets:roomTargets})]
+   page=[boardView(h,u,m,a,{E,i,btn,text,status,deck,alertsStrip,allRooms,targets:roomTargets})]
   }else page=[E('div','t-board',E('div','t-summary',welcome,statusBar),rail,favorites)]
  }else if(u.p===1){
   const rooms=['全部',...allRooms],mode=u.mode||0,kind=u.kind||'all'
@@ -718,7 +733,12 @@ function controller(root,h,render,settings={}){
  function close(){
   stopCamera()
   dragging=false
-  const id=u.id;const done=()=>{origin=null;ui({id:null,confirm:null,quick:false});Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)?.querySelector('button')?.focus({preventScroll:true})}
+  const id=u.id;const done=()=>{
+   origin=null;ui({id:null,confirm:null,quick:false})
+   if(!id)return
+   const item=Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)
+   item?.querySelector('button')?.focus({preventScroll:true})
+  }
   const anim=id&&fly(true);if(anim)anim.finished.then(done,done);else done()
  }
  async function act(op,id,value,approved=false){
@@ -737,7 +757,8 @@ function controller(root,h,render,settings={}){
    if(op==='scene')u.activeScene=id
    if(!['scene','run'].includes(op))record(name)
    saveTimers()
-   if(['scene','run','timer'].includes(op))notice('已模拟 · '+name)
+   if(op==='scene'&&u.p===0)paint()
+   else if(['scene','run','timer'].includes(op))notice('已模拟 · '+name)
    else paint()
    return
   }

@@ -109,6 +109,12 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(roomTargets([{kind:'climate',on:true,room:'客厅',toggle:false}],['客厅'],'climateOff').length===0,'跳过不支持关机的空调')
  const readonly=cards({},{...fresh,readOnly:true})
  ok(readonly.length>0&&readonly.every(n=>walk(n).filter(c=>c.props.className==='hub-toggle').every(b=>b.props.disabled)),'只读模式禁用快捷开关')
+ const overviewNodes=(p,props={})=>walk(renderHome(h,{...ui,p,...props},fresh,{}))
+ ok(!overviewNodes(0).some(n=>n.props.className?.includes('hub-overview')),'卡片首页移除概览')
+ ok(!overviewNodes(0,{...mapState,zone:null}).some(n=>n.props.className?.includes('hub-overview')),'户型首页移除概览')
+ const readings=overviewNodes(2,{scope:'offline'}).filter(n=>n.props['data-reading'])
+ ok(readings.length===fresh.devices.filter(d=>d.on&&!d.offline).length&&readings.length>0,'概览不受下方筛选影响')
+ ok(readings.every(n=>n.tag==='button'&&n.props['aria-label']&&n.children.some(c=>c.tag==='i')),'概览读数可操作且有设备图标')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))
