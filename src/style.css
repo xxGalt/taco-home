@@ -483,8 +483,8 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 
 #taco-home .hub-multi .hub-main{flex:1}
 #taco-home .t-device-title{min-width:0;text-align:center;overflow-wrap:anywhere;font-size:16px}
-#taco-home .t-functions{margin:12px 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(82px,100%),1fr));gap:6px}
-#taco-home .t-functions button{border-radius:15px;padding:9px 5px;min-height:54px;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff18}
+#taco-home .t-functions{margin:12px 0 16px;display:flex;flex-wrap:wrap;gap:6px}
+#taco-home .t-functions button{flex:1 1 86px;min-width:0;border-radius:15px;padding:9px 5px;min-height:54px;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff18}
 #taco-home .t-functions button[aria-pressed="true"]{background:#c4e7ff1a;box-shadow:inset 0 0 0 1px #c4e7ffad}
 #taco-home .t-functions .t-name{text-align:center;gap:3px}
 #taco-home .t-functions strong{font-size:14px}

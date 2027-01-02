@@ -268,6 +268,43 @@ for (const engine of [chromium, webkit]) {
   await click('首页')
   await click('已开启设备')
   await page.locator('.hub-live').waitFor()
+  // Exercise the private control path with local fixtures and a recording sender only.
+  await page.setViewportSize({width:390,height:844})
+  await page.evaluate(()=>localStorage.clear())
+  await page.route('**/app.js',async route=>{
+   const response=await route.fetch()
+   const source=await response.text()
+   const boot=`
+    const bootController=controller
+    controller=(root,h,render,settings)=>{
+     const model=demo()
+     model.demo=false
+     for(const part of model.devices.filter(x=>x.deviceId==='demo-ac'))part.name='空调 '+part.name
+     window.sent=[]
+     const app=bootController(root,h,render,{...settings,model,send:async(op,item,value)=>{
+      window.sent.push([op,item.id,value])
+      model.devices=model.devices.map(d=>d===item?{...d,on:op==='toggle'?!d.on:true,v:value??d.v}:d)
+      app.update(model)
+     }})
+     return app
+    }
+    mount()
+   `
+   await route.fulfill({response,body:source.replace(/\nmount\(\)\s*$/,boot)})
+  })
+  await page.reload()
+  await click('客厅纱帘详情')
+  await click('半开')
+  assert.deepEqual(await page.evaluate(()=>window.sent),[['set','cover.demo_2',50]])
+  assert.equal(await page.getByRole('button',{name:'确认执行'}).count(),0)
+  await click('关闭详情')
+  await click('客厅空调详情')
+  await page.locator('[data-function="switch.ac_display"]').click()
+  assert.equal(await page.locator('.t-detail h2').innerText(),'显示屏')
+  assert.doesNotMatch(await page.locator('.t-functions').innerText(),/空调/)
+  await click('开启设备')
+  assert.equal(await page.locator('.t-detail h2').innerText(),'显示屏')
+  assert.deepEqual(await page.evaluate(()=>window.sent.map(x=>x.slice(0,2))),[['set','cover.demo_2'],['toggle','switch.ac_display']])
   assert.deepEqual(errors,[])
  } finally { await browser.close() }
 }

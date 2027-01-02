@@ -1,5 +1,5 @@
 import {samplePlan,decodePlan,planArt,planDemo} from './src/plan.js'
-import {deviceCards,demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
+import {featureLabels,deviceCards,demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
 import {adapt,command} from './src/adapter.js'
 function check(demo,perform,adapt,command,renderHome,controller){
  const results=[]
@@ -118,6 +118,22 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(group.favorites(['switch.screen','climate.main']).join()==='climate.main','原有多项收藏合并')
  ok(group.cards[0].features[1]===combo.devices[0]&&group.cards[0].toggle===false,'保留原始功能，整卡不直接操作设备')
  ok(nodes.filter(n=>n.props['data-device']==='climate.demo_1').length===1&&!nodes.some(n=>n.props['data-device']==='switch.ac_display'),'首页仅显示一张空调卡')
+ const appliance='示例电暖器1S'
+ const parts=['电暖器','指示灯','提示音 提示音','辅热 开关','童锁 物理控制锁'].map((name,n)=>({
+  id:n?'switch.f'+n:'climate.heater',name:appliance+' '+name,kind:n?'switch':'climate',room:'未分配',
+  deviceId:'heater',deviceName:appliance,on:false,icon:'plug'
+ }))
+ const unit=deviceCards(parts).cards[0]
+ ok([...featureLabels(unit).values()].join()==='电暖器,指示灯,提示音,辅热,童锁','功能名去掉设备前缀、重复词和冗余后缀')
+ const panel=walk(renderHome(h,{...ui,id:'switch.f2'},{...v4,devices:parts},{})).find(x=>x.props.role==='dialog')
+ const content=n=>n?.tag?n.children.map(content).join(''):typeof n==='string'?n:''
+ ok(content(panel).split(appliance).length===2&&!content(panel).includes('未分配'),'面板只在顶部显示一次设备名')
+ ok(walk(panel).find(x=>x.tag==='h2').children[0]==='提示音','选中后的标题与功能按钮一致')
+ ok(parts[2].name===appliance+' 提示音 提示音','保留原始实体名')
+ const renamed=featureLabels({name:'卧室暖气',features:[{...parts[0],name:appliance,originalDeviceName:appliance}]})
+ ok(renamed.get('climate.heater')==='温控','设备别名与原名匹配并回退到功能类型')
+ const twins=featureLabels({name:'灯组',features:[{id:'switch.a',name:'灯组 左灯'},{id:'switch.b',name:'灯组 左灯'}]})
+ ok([...twins.values()].join()==='左灯 1,左灯 2','同名功能保持可区分')
  const readonly=cards({},{...fresh,readOnly:true})
  ok(readonly.length>0&&readonly.every(n=>walk(n).filter(c=>c.props.className==='hub-toggle').every(b=>b.props.disabled)),'只读模式禁用快捷开关')
  const overviewNodes=(p,props={})=>walk(renderHome(h,{...ui,p,...props},fresh,{}))

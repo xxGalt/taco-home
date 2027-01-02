@@ -21,7 +21,7 @@ export async function connect(update:(model:State)=>void){
  let up=conn.connected
 
  const rooms:Record<string,string>={}
- const hardware:Record<string,{id:string;name:string}>={}
+ const hardware:Record<string,{id:string;name:string;original?:string}>={}
  const readOnly=env.VITE_HA_CONTROL!=='enabled'
  const state=()=>({...adapt({},rooms),online:false,readOnly})
  let current:State=state()
@@ -43,7 +43,7 @@ export async function connect(update:(model:State)=>void){
   for(const e of entities){
    const device=e.device_id?lookup.get(e.device_id):undefined
    const name=names.get(e.area_id||device?.area_id)
-   if(e.entity_id&&e.device_id)hardware[e.entity_id]={id:e.device_id,name:device?.name_by_user||device?.name||''}
+   if(e.entity_id&&e.device_id)hardware[e.entity_id]={id:e.device_id,name:device?.name_by_user||device?.name||'',original:device?.name}
    if(e.entity_id&&name)rooms[e.entity_id]=name
   }
   refresh()

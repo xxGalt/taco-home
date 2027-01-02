@@ -38,7 +38,7 @@ function adapt(states,rooms={},timers={},hardware={}){
   if(kind==='fan'){v=b.percentage??0;range=!!(bits&1);step=b.percentage_step||1}
   if(kind==='media_player'){v=Math.round((b.volume_level??0)*100);range=!!(bits&4)&&on&&b.volume_level!=null;toggle=!!(bits&(on?256:128))}
   const extra={state:s}
-  if(hardware[id]?.id)Object.assign(extra,{deviceId:hardware[id].id,deviceName:hardware[id].name})
+  if(hardware[id]?.id)Object.assign(extra,{deviceId:hardware[id].id,deviceName:hardware[id].name,originalDeviceName:hardware[id].original})
   if(kind==='light'){
    const colors=b.supported_color_modes||[]
    if(colors.includes('color_temp'))Object.assign(extra,{rangeK:[b.min_color_temp_kelvin||2000,b.max_color_temp_kelvin||6500],kelvin:b.color_temp_kelvin})

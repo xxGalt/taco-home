@@ -132,6 +132,35 @@ function ordered(ids,id,target){
  next.splice(a,1);next.splice(b,0,id)
  return next
 }
+// Keep friendly names intact for HA commands and logs. Only shorten the panel labels.
+function featureLabels(card){
+ const labels=new Map(),counts=new Map()
+ const fallback={climate:'温控',fan:'风扇',switch:'开关',cover:'窗帘',light:'灯光',media_player:'影音',vacuum:'清扫',camera:'画面'}
+ for(const d of card.features){
+  let label=(d.functionName||d.name).trim()
+  const prefixes=[card.name,d.originalDeviceName].filter(Boolean).sort((a,b)=>b.length-a.length)
+  for(const prefix of prefixes){
+   if(!label.toLowerCase().startsWith(prefix.toLowerCase()))continue
+   const rest=label.slice(prefix.length)
+   if(/[a-z0-9]$/i.test(prefix)&&/^[a-z0-9]/i.test(rest))continue
+   label=rest.replace(/^[\s·:：_—–/-]+/,'')
+   break
+  }
+  label=label.replace(/\s+/g,' ').replace(/^(.+?) \1$/,'$1')
+   .replace(/^童锁 物理控制锁$/,'童锁').replace(/^(.+) 开关$/,'$1')
+  if(!label||label===d.id)label=fallback[d.kind]||'控制'
+  labels.set(d.id,label)
+  counts.set(label,(counts.get(label)||0)+1)
+ }
+ const seen=new Map()
+ for(const [id,label] of labels){
+  if(counts.get(label)<2)continue
+  const n=(seen.get(label)||0)+1
+  seen.set(label,n)
+  labels.set(id,label+' '+n)
+ }
+ return labels
+}
 // Cards are for display only. Keep raw entities for commands and area actions.
 function deviceCards(devices){
  const groups=new Map(),byEntity=new Map()
@@ -497,23 +526,24 @@ function renderHome(h,u,m,a){
    if(k==='vacuum')controls.push(d.battery!=null&&E('small','','剩余电量 '+d.battery+'%'),pick('clean',d.clean||[],null,{start:'清扫',pause:'暂停',return:'回充'}))
   }
   const presets=u.quick&&d.range&&!disabled&&E('div','t-presets',...quickValues(d).map(x=>btn('t-circle',run('set',x),x+d.unit)))
-  return E('div','t-detail t-'+k+(live?' t-running':''),!parent.features&&E('small','',d.room),E('h2','',d.functionName||d.name),hero,
+  return E('div','t-detail t-'+k+(live?' t-running':''),!parent.features&&E('small','',d.room),E('h2','',shortNames?.get(d.id)||d.name),hero,
     E('strong','t-value',info),slider,presets,...controls,
     canTime&&!disabled&&(d.on||d.deadline>0)&&E('div','t-timebox',E('small','',d.deadline?'定时关闭'+timeLeft(d):'定时关闭'),
      E('div','t-choices',...[15,30,60].map(x=>btn('',run('timer',x),x+' 分')),!!d.deadline&&btn('',run('timer',0),'取消定时'))),
     E('small','',disabled?(m.readOnly?'只读模式':'无法操作'):isFav?'已收藏到首页':'点按星标添加到首页'))
  }
  const d=raw.find(x=>x.id===u.id),parent=byEntity.get(u.id),isFav=d&&favs.includes(parent)
+ const shortNames=parent?.features&&featureLabels(parent)
  const functions=parent?.features&&E('div','t-functions',...parent.features.map(x=>
   h('button',{type:'button',key:x.id,'data-function':x.id,'aria-pressed':String(d===x),
-   onClick:()=>a.chooseFeature(x.id)},text(x.functionName||x.name,u.pending?.has(x.id)?'等待响应':status(x)))))
+   onClick:()=>a.chooseFeature(x.id)},text(shortNames.get(x.id),u.pending?.has(x.id)?'等待响应':status(x)))))
  let overlay
  if(d||u.confirm){
   const live=d?.on&&!d.offline
   const val=d?.v??d?.min??0,ratio=d?(val-d.min)/(d.max-d.min)*100:0
   overlay=h('div',{className:'t-dim',onClick:e=>{if(e.target===e.currentTarget)a.close()}},
    h('div',{className:'t-panel'+(u.quick?' t-quick':''),role:'dialog','aria-modal':true,'aria-label':d?parent.name:'确认操作'},
-   E('div','t-title',d?btn('t-circle',()=>a.star(parent.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),parent?.features&&E('strong','t-device-title',parent.room+' · '+parent.name),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
+   E('div','t-title',d?btn('t-circle',()=>a.star(parent.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),parent?.features&&E('strong','t-device-title',(parent.room&&parent.room!=='未分配'?parent.room+' · ':'')+parent.name),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
    functions,d?deviceDetail(d,live,val,ratio,isFav):
    E('div','t-detail',E('h2','',u.confirm.name),u.confirm.group&&E('div','t-affected',...u.confirm.targets.map(x=>E('span','',Array.isArray(u.confirm.room)&&u.confirm.room.length>1?x.area+' · '+x.name:x.name))),E('p','',u.confirm.group?(m.demo?'演示模式。':'真实设备。')+(u.confirm.op==='lights'?'仅开启上列灯光。':u.confirm.op==='dark'?'仅关闭上列灯光。':u.confirm.op==='climateOff'?'仅关闭上列空调。':'仅关闭列表内的灯光、空调、风扇和影音设备。'):'这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
  }
@@ -773,8 +803,6 @@ function controller(root,h,render,settings={}){
  function close(){
   stopCamera()
   dragging=false
-  const back=u.confirm?.returnId
-  if(back&&m.devices.some(x=>x.id===back)){ui({id:back,confirm:null});return}
   const id=deviceCards(m.devices).byEntity.get(u.id)?.id;const done=()=>{
    origin=null;ui({id:null,confirm:null,quick:false})
    if(!id)return
@@ -789,8 +817,8 @@ function controller(root,h,render,settings={}){
   if(m.readOnly)return notice('当前为只读模式，未发送操作')
   if(op==='scene'&&m.scenes.some(s=>locks.has(s.id)))return notice('正在提交场景，请稍候')
   if(locks.has(id))return notice('等待设备响应')
-  if(!m.demo&&!approved&&(['scene','run','rule','timer','clean'].includes(op)||['switch','cover'].includes(item.kind)&&op!=='stop')){
-   clearTimeout(pageTimer);origin=null;root.style.setProperty('--anchor',Math.max(30,Math.min(root.offsetHeight-335,-root.getBoundingClientRect().top+90))+'px');ui({id:null,confirm:{op,id,value,name:item.name+(op==='timer'?(value?' · '+value+' 分后关闭':' · 取消定时'):''),wasOn:item.on,returnId:u.id===id&&deviceCards(m.devices).byEntity.get(id)?.features?id:null}});find('.t-close')?.focus({preventScroll:true});return
+  if(!m.demo&&!approved&&['scene','run','rule'].includes(op)){
+   clearTimeout(pageTimer);origin=null;root.style.setProperty('--anchor',Math.max(30,Math.min(root.offsetHeight-335,-root.getBoundingClientRect().top+90))+'px');ui({id:null,confirm:{op,id,value,name:item.name,wasOn:item.on}});find('.t-close')?.focus({preventScroll:true});return
   }
   const action=({toggle:item.on?'关闭':'开启',scene:'场景',run:'运行',rule:item.on?'停用':'启用',timer:value?value+' 分后关闭':'取消定时',set:'调至 '+value+(item.unit||''),clean:'清扫控制'})[op]||'调节'
   const name=item.name+' · '+action
@@ -893,7 +921,7 @@ function controller(root,h,render,settings={}){
    ui({favs:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids]})
   },
   move:(from,to)=>ui({favs:ordered(deviceCards(m.devices).favorites(u.favs),from,to)}),
-  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null,id:c.returnId&&m.devices.some(x=>x.id===c.returnId)?c.returnId:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=planDemo(demo(),u.plan);saveTimers();ui({p:0,room:'全部',editing:false,activeScene:null});notice('已还原设备，保留外观和收藏')}}
+  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null});if(c.group)return runGroup(c);if(c.op==='rule'&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=planDemo(demo(),u.plan);saveTimers();ui({p:0,room:'全部',editing:false,activeScene:null});notice('已还原设备，保留外观和收藏')}}
  let touch
  function release(){
   if(press)clearTimeout(press.timer)
@@ -997,4 +1025,4 @@ function controller(root,h,render,settings={}){
   clearTimeout(msgTimer);clearTimeout(pageTimer)
  }}
 }
-export {deviceCards,controller,demo,perform,renderHome,ordered,roomTargets,preferences,recommend,daylight,warnings,expire,quickValues}
+export {featureLabels,deviceCards,controller,demo,perform,renderHome,ordered,roomTargets,preferences,recommend,daylight,warnings,expire,quickValues}
