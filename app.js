@@ -243,6 +243,11 @@ function demo(){
   if(d.kind==='media_player')Object.assign(d,{playing:false,title:'海岸电台',track:0,transport:['prev','play','pause','next']})
  }
  devices.push({kind:'vacuum',id:'vacuum.demo',room:'客厅',name:'扫地机器人',icon:'circle',toggle:false,on:false,state:'docked',battery:85,clean:['start','pause','return']})
+ const ac={deviceId:'demo-ac',deviceName:'空调'}
+ Object.assign(devices[1],ac,{functionName:'温控'})
+ for(const [id,name] of [['ac_display','显示屏'],['ac_tone','提示音']]){
+  devices.push({...ac,kind:'switch',id:'switch.'+id,room:'客厅',name,icon:'plug',on:false,toggle:true,range:false})
+ }
  const scenes=['回家','离家','观影','睡眠','起床'].map((name,i)=>({id:'s'+i,name,icon:['house','door-open','clapperboard','moon','cloud-sun'][i],desc:['客厅亮灯，空调设为 25°C','关闭灯光、空调、音响和咖啡机，合上纱帘','调暗落地灯，合帘并开启音响','关闭客厅设备，床头灯调至 10%','打开纱帘和餐厅主灯'][i]}))
  const rules=['日落时打开落地灯','早晨 07:30 拉开纱帘','离家时关闭所有灯光'].map((name,i)=>({id:'r'+i,name,on:i!==1,last:['今天 17:48','昨天 07:30','昨天 08:26'][i]}))
  return {demo:true,online:true,members:[{name:'小林',state:'home'},{name:'小夏',state:'away'}],condition:'partlycloudy',alerts:[{name:'书房窗户',info:'未关闭',open:true},{name:'玄关感应器',info:'电量 15%'}],devices,scenes,rules,climate:{'客厅':['24.5°C','58%'],'卧室':['23.8°C','56%'],'书房':['24.1°C','60%'],'餐厅':['25.0°C','55%']},weather:'晴间多云  23°',indoor:'24.5°C',humidity:'58%',logs:[],version:'演示模式'}
@@ -284,6 +289,29 @@ function ordered(ids,id,target){
  const next=ids.slice()
  next.splice(a,1);next.splice(b,0,id)
  return next
+}
+// Cards are for display only. Keep raw entities for commands and area actions.
+function deviceCards(devices){
+ const groups=new Map(),byEntity=new Map()
+ for(const d of devices){
+  // Respect explicit room overrides on multi-channel controllers.
+  const key=d.deviceId?JSON.stringify([d.room,d.deviceId]):d.id
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(d)
+ }
+ const priority=['climate','fan','vacuum','media_player','light','cover','camera','switch']
+ const cards=Array.from(groups.values(),features=>{
+  features.sort((a,b)=>priority.indexOf(a.kind)-priority.indexOf(b.kind)||a.id.localeCompare(b.id))
+  const main=features[0],live=features.filter(x=>x.on&&!x.offline),lost=features.filter(x=>x.offline).length
+  const card=features.length===1?main:{
+   id:main.id,room:main.room,kind:main.kind,icon:main.icon,name:main.deviceName||main.name,
+   on:!!live.length,offline:lost===features.length,toggle:false,features,live,lost
+  }
+  for(const x of features)byEntity.set(x.id,card)
+  return card
+ })
+ const favorites=ids=>[...new Set(ids.map(id=>byEntity.get(id)?.id||id))]
+ return {cards,byEntity,favorites}
 }
 function roomTargets(devices,room,op){
  if(!room||room==='未分配')return []
@@ -354,7 +382,9 @@ function renderHome(h,u,m,a){
  const blank=s=>E('div','t-pane t-none',s)
  const when=new Date(),hour=when.getHours(),greeting=hour<6?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
  const tabs=['首页','房间','家庭中枢','智能','我的'],icons=['house','panels-top-left','layout-dashboard','sparkles','server']
- const {devices:ds,scenes:ss,rules:rs}=m
+ const {devices:raw,scenes:ss,rules:rs}=m
+ const {cards:ds,byEntity}=deviceCards(raw)
+ const matches=(d,k,only=false)=>(d.features||[d]).some(x=>x.kind===k&&(!only||x.on&&!x.offline))
  const active=m.online?ds.filter(d=>d.on&&!d.offline):[]
  const climate=m.climate||{},sources=Object.keys(climate)
  const ref=sources.includes(u.source)?u.source:sources.includes('客厅')?'客厅':sources[0]
@@ -368,15 +398,16 @@ function renderHome(h,u,m,a){
  const timeStr=when.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
  const dateStr=new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(when)
  const timeLeft=d=>d.deadline?' · '+Math.max(1,Math.ceil((d.deadline-Date.now())/60000))+' 分后关':''
- const lights=active.filter(d=>d.kind==='light').length
+ const lights=active.filter(d=>matches(d,'light',true)).length
  const toggle=(op,d,v)=>()=>a.act(op,d.id,v)
- const status=d=>d.offline?'不可用':d.kind==='camera'?'查看画面':d.kind==='vacuum'?({cleaning:'清扫中',paused:'已暂停',docked:'已回充',returning:'回充中',idle:'待机',error:'异常'}[d.state]||d.state):!d.on?'已关闭':d.range&&d.v!=null?({climate:'设定 ',cover:'开启 ',media_player:'音量 ',light:'亮度 ',fan:'风速 '}[d.kind]||'')+d.v+d.unit:'已开启'
- const favs=u.favs.map(id=>ds.find(d=>d.id===id)).filter(Boolean)
+ const status=d=>d.offline?'不可用':d.features?d.live.length+' / '+d.features.length+' 项开启'+(d.lost?' · '+d.lost+' 项不可用':''):d.kind==='camera'?'查看画面':d.kind==='vacuum'?({cleaning:'清扫中',paused:'已暂停',docked:'已回充',returning:'回充中',idle:'待机',error:'异常'}[d.state]||d.state):!d.on?'已关闭':d.range&&d.v!=null?({climate:'设定 ',cover:'开启 ',media_player:'音量 ',light:'亮度 ',fan:'风速 '}[d.kind]||'')+d.v+d.unit:'已开启'
+ const favs=[...new Set(u.favs.map(id=>byEntity.get(id)).filter(Boolean))]
  const editTile=(d,n)=>h('div',{className:'t-pane t-sort',key:d.id,'data-sort':d.id},
   E('div','t-sort-top',h('button',{type:'button','aria-label':'拖动排序 '+d.name,className:'t-grip'},'⠿'),btn('t-remove',()=>a.star(d.id),'移除 '+d.name,i('x',17))),
   text(d.name,d.room),E('div','t-sort-moves',n>0&&btn('',()=>a.move(d.id,favs[n-1].id),'前移 '+d.name,'前移'),n+1<favs.length&&btn('',()=>a.move(d.id,favs[n+1].id),'后移 '+d.name,'后移')))
  const tile=d=>h('div',{className:'t-device t-pane '+(d.on&&!d.offline?'t-on':'')+(d.offline?' t-dead':''),key:d.id,'data-device':d.id},
   btn('t-main',e=>a.detail(d.id,e.currentTarget.parentElement),d.room+d.name+'详情',E('span','t-kicker',u.p===1&&!u.mode?'':d.room),text(d.name,(u.pending?.has(d.id)?'等待响应':status(d))+timeLeft(d))),
+  d.features?btn('t-circle t-power',e=>a.detail(d.id,e.currentTarget.parentElement),d.room+d.name+'全部功能',i(d.icon,23)):
   d.toggle===false?E('span','t-circle t-power',i(d.icon,23)):btn('t-circle t-power',toggle('toggle',d),(d.on?'关闭':'开启')+d.name,i(d.icon,23)))
  const tiles=arr=>arr.length?E('div','t-grid',...arr.map(tile)):blank('暂无设备，在房间中选择设备并收藏。')
  const selected=ss.find(s=>s.id===u.activeScene&&!s.offline)
@@ -399,14 +430,14 @@ function renderHome(h,u,m,a){
   const arr=ds.filter(d=>d.room===r),cl=m.climate?.[r]||[]
   const count=arr.filter(d=>d.on&&!d.offline).length
   const meta=[...cl.filter(Boolean),count+' / '+arr.length+' 开启'].join('  ·  ')
-  const group=(op,label)=>{const count=roomTargets(ds,r,op).length
+  const group=(op,label)=>{const count=roomTargets(raw,r,op).length
    return h('button',{type:'button',className:'t-group','aria-label':r+label,disabled:!count||!m.online||!!m.readOnly,onClick:()=>a.group(r,op)},label)}
   return E('div','t-room',E('div','t-banner',h('img',{className:'t-back',alt:'',src:u.pics?.[r]||roomArt(r)}),
    E('div','t-banner-head',E('h2','',r),u.roomEdit&&gallery(r)),E('div','t-meta',meta),
    r!=='未分配'&&arr.length>0&&E('div','t-actions',group('lights','开灯'),group('off','一键关闭'))),arr.length?tiles(arr):null)
  }
  const alertsView=items=>items.length?E('div','t-pane t-list',...items.map(x=>{
-  const d=ds.find(d=>d.id===x.item)
+  const d=raw.find(d=>d.id===x.item)
   return d?btn('t-issue',ev=>a.detail(d.id,ev.currentTarget),x.name,text(x.name,x.info),i('chevron-right',16)):row(x.name,x.info,x.open?'door-open':'circle-alert')
  })):blank('当前没有提醒')
  const peopleView=()=>E('div','t-pane t-list',...members.map(x=>row(x.name,x.state==='home'?'在家':x.state==='away'?'离家':'状态未知','house')))
@@ -414,7 +445,7 @@ function renderHome(h,u,m,a){
  const memberButton=members.length?btn('t-people',()=>a.go(4,{focus:'members'}),'家庭成员',E('span','t-faces',...members.slice(0,3).map(x=>E('b',x.state==='home'?'is-home':'',Array.from(x.name||'?')[0]))),atHome+' 人在家'):null
  const metric=(value,label,icon,fn)=>value!=null&&btn('',fn,label,i(icon,18),E('span','',value,E('small','',label)))
  const climateList=idx=>E('div','t-pane t-list',...sources.filter(r=>climate[r][idx]).map(r=>btn('t-issue',()=>a.go(1,{room:r,mode:0}),r+'环境',r,climate[r][idx],i('chevron-right',16))))
- const categories=Object.keys(kinds).filter(k=>ds.some(d=>d.kind===k))
+ const categories=Object.keys(kinds).filter(k=>raw.some(d=>d.kind===k))
  const allRooms=[...new Set([...ds.map(d=>d.room),...sources])]
  
  const clockButton=btn('t-more',a.sleep,'进入待机时钟',i('moon',16),'待机')
@@ -430,6 +461,7 @@ function renderHome(h,u,m,a){
    groups.get(d.room).push(d)
   }
   const readout=d=>{
+   if(d.features)return d.live.length===1?readout(d.live[0]):d.live.length+' 项开启'
    if(u.pending?.has(d.id))return '响应中'
    if(d.kind==='camera')return d.state==='recording'?'录像中':'传输中'
    if(d.kind==='media_player')return d.playing?'播放中':d.state==='paused'?'已暂停':status(d)
@@ -458,7 +490,7 @@ function renderHome(h,u,m,a){
   const section=(key,label,count)=>h('button',{key,type:'button','aria-pressed':String(scope===key),
    'aria-label':label,onClick:()=>a.ui({scope:key,hubRoom:null})},label,E('span','',count))
   const batch=(op,label,icon)=>{
-   const count=roomTargets(ds,areas,op).length
+   const count=roomTargets(raw,areas,op).length
    return h('button',{type:'button','aria-label':label,disabled:!count||!m.online||!!m.readOnly||!!u.pending?.size,
     onClick:()=>a.group(areas,op,'全屋')},i(icon,17),label,E('small','',count))
   }
@@ -466,6 +498,9 @@ function renderHome(h,u,m,a){
    const busy=u.pending?.has(d.id),disabled=!!(busy||d.offline||!m.online||m.readOnly)
    const enabled=d.on&&!d.offline,full=d.room+d.name
    const detail=e=>a.detail(d.id,e.currentTarget.parentElement)
+   if(d.features)return h('article',{className:'hub-card hub-multi t-pane'+(enabled?' is-live':'')+(d.offline?' is-offline':''),key:d.id,'data-device':d.id},
+    btn('hub-main',detail,full+'详情',E('span','hub-glyph fp-'+d.kind,i(d.icon,22)),
+     E('span','hub-copy',E('small','',d.room),E('strong','',d.name),E('small','',status(d))),i('chevron-right',15)))
    const action=(label,op,value,content=label,blocked=false,cls='')=>h('button',{type:'button',className:cls,
     'aria-label':full+label,disabled:disabled||blocked,onClick:toggle(op,d,value)},content)
    let quick=null
@@ -514,12 +549,12 @@ function renderHome(h,u,m,a){
  const isMap=u.p===0&&u.mapMode
  let compactStats
  if(u.p===0){
-  const ac=active.filter(d=>d.kind==='climate').length
+  const ac=active.filter(d=>matches(d,'climate',true)).length
   const statusBar=E('div','t-stats',
     metric(temp,'室内温度','thermometer',()=>a.go(1,{mode:2})),
     metric( humidity,'室内湿度','droplets',()=>a.go(1,{mode:3})),
     metric(lights+' 盏','灯光开启','lightbulb',()=>a.go(1,{mode:1,kind:'light',only:true})),
-    metric(ds.some(d=>d.kind==='climate')?ac+' 台':null,'空调运行','snowflake',()=>a.go(1,{mode:1,kind:'climate',only:true})),
+    metric(raw.some(d=>d.kind==='climate')?ac+' 台':null,'空调运行','snowflake',()=>a.go(1,{mode:1,kind:'climate',only:true})),
     metric(m.online?active.length+' 台':'离线','已开启设备','layout-dashboard',()=>a.go(2)))
   const alertsStrip=E('div','t-strip',memberButton,
     doors.length>0&&btn('t-alert',()=>a.go(4,{focus:'alerts'}),'未关门窗',i('door-open',16),doors.length+' 扇未关'),
@@ -533,11 +568,11 @@ function renderHome(h,u,m,a){
       suggested&&(members.length&&members.every(x=>x.state==='away')?'全员离家 · 推荐':'当前时段推荐')+'「'+suggested.name+'」'))
   const favorites=E('div','t-favourites',title('常用设备',E('div','t-actions',btn('t-more',()=>a.ui({editing:!u.editing}),u.editing?'完成':'编辑'),!u.editing&&jump(1,'房间'))),
     u.editing?E('div','t-edit',E('small','','拖动左上角排序，或点按前移、后移'),E('div','t-grid',...favs.map(editTile)),
-     title('添加设备'),E('div','t-adds',...ds.filter(d=>!u.favs.includes(d.id)).map(d=>btn('t-pane',()=>a.star(d.id),'添加 '+d.room+d.name,'＋ '+d.room+' · '+d.name)),favs.length===ds.length&&E('small','','已添加所有设备'))):tiles(favs))
+     title('添加设备'),E('div','t-adds',...ds.filter(d=>!favs.includes(d)).map(d=>btn('t-pane',()=>a.star(d.id),'添加 '+d.room+d.name,'＋ '+d.room+' · '+d.name)),favs.length===ds.length&&E('small','','已添加所有设备'))):tiles(favs))
   const rail=E('div','t-rail',deck,alertsStrip)
   if(isMap){
    compactStats=statusBar
-   page=[boardView(h,u,m,a,{E,i,btn,text,status,deck,alertsStrip,allRooms,targets:roomTargets})]
+   page=[boardView(h,u,{...m,devices:ds},a,{E,i,btn,text,status,deck,alertsStrip,allRooms,targets:(_,areas,op)=>roomTargets(raw,areas,op)})]
   }else page=[E('div','t-board',E('div','t-summary',welcome,statusBar),rail,favorites)]
  }else if(u.p===1){
   const rooms=['全部',...allRooms],mode=u.mode||0,kind=u.kind||'all'
@@ -548,7 +583,7 @@ function renderHome(h,u,m,a){
     ...allRooms.filter(r=>u.room==='全部'||u.room===r).map(roomBlock))
    if(!allRooms.length)page.push(blank('暂无可用房间'))
   }else if(mode===1){
-   const subset=(u.only?active:ds).filter(d=>kind==='all'||kind===d.kind)
+   const subset=(u.only?active:ds).filter(d=>kind==='all'||matches(d,kind,u.only))
    page.push(E('div','t-filters',...['all',...categories].map(k=>btn(kind===k?'t-chosen':'',()=>a.ui({kind:k}),kinds[k]||'全部'))),
     title((kinds[kind]||'全部设备')+' · '+subset.length,btn('t-more',()=>a.ui({only:!u.only}),u.only?'显示全部':'只看开启')),
     subset.length?tiles(subset):blank(u.only?'当前没有开启的设备':'暂无匹配设备'))
@@ -576,7 +611,7 @@ function renderHome(h,u,m,a){
     u.custom&&btn('t-more',a.clearPlan,'恢复示例户型'),
     E('small','t-private','户型仅保存在此浏览器。设备位置为示意，点房间可查看完整列表。')),
    title('外观'),E('div','t-pane t-list',row('壁纸',segments(['暮色','海蓝','夜幕','自动'],u.pics?.$home?-1:u.theme,'theme'),'image'),row('本机照片',gallery(),'image'),E('small','t-private','自动壁纸跟随时段与天气。选择预设会移除本机自定义壁纸。')),
-   title('连接状态'),E('div','t-pane t-list',row('Home Assistant',m.demo?'演示 · 未连接':m.online?'已连接':'连接中断','radio'),row('可控实体',ds.length,'blocks'),row('不可用',ds.filter(x=>x.offline).length,'circle-alert')),
+   title('连接状态'),E('div','t-pane t-list',row('Home Assistant',m.demo?'演示 · 未连接':m.online?'已连接':'连接中断','radio'),row('可控设备',ds.length,'blocks'),row('不可用',ds.filter(x=>x.offline).length,'circle-alert')),
    m.demo&&btn('t-pane t-wide',a.reset,'还原演示数据'),!m.demo&&btn('t-pane t-wide',a.exit,'退出登录')]
  }
  function deviceDetail(d,live,val,ratio,isFav){
@@ -620,21 +655,24 @@ function renderHome(h,u,m,a){
    if(k==='vacuum')controls.push(d.battery!=null&&E('small','','剩余电量 '+d.battery+'%'),pick('clean',d.clean||[],null,{start:'清扫',pause:'暂停',return:'回充'}))
   }
   const presets=u.quick&&d.range&&!disabled&&E('div','t-presets',...quickValues(d).map(x=>btn('t-circle',run('set',x),x+d.unit)))
-  return E('div','t-detail t-'+k+(live?' t-running':''),E('small','',d.room),E('h2','',d.name),hero,
+  return E('div','t-detail t-'+k+(live?' t-running':''),!parent.features&&E('small','',d.room),E('h2','',d.functionName||d.name),hero,
     E('strong','t-value',info),slider,presets,...controls,
     canTime&&!disabled&&(d.on||d.deadline>0)&&E('div','t-timebox',E('small','',d.deadline?'定时关闭'+timeLeft(d):'定时关闭'),
      E('div','t-choices',...[15,30,60].map(x=>btn('',run('timer',x),x+' 分')),!!d.deadline&&btn('',run('timer',0),'取消定时'))),
     E('small','',disabled?(m.readOnly?'只读模式':'无法操作'):isFav?'已收藏到首页':'点按星标添加到首页'))
  }
- const d=ds.find(x=>x.id===u.id),isFav=d&&u.favs.includes(d.id)
+ const d=raw.find(x=>x.id===u.id),parent=byEntity.get(u.id),isFav=d&&favs.includes(parent)
+ const functions=parent?.features&&E('div','t-functions',...parent.features.map(x=>
+  h('button',{type:'button',key:x.id,'data-function':x.id,'aria-pressed':String(d===x),
+   onClick:()=>a.chooseFeature(x.id)},text(x.functionName||x.name,u.pending?.has(x.id)?'等待响应':status(x)))))
  let overlay
  if(d||u.confirm){
   const live=d?.on&&!d.offline
   const val=d?.v??d?.min??0,ratio=d?(val-d.min)/(d.max-d.min)*100:0
   overlay=h('div',{className:'t-dim',onClick:e=>{if(e.target===e.currentTarget)a.close()}},
-   h('div',{className:'t-panel'+(u.quick?' t-quick':''),role:'dialog','aria-modal':true,'aria-label':d?d.name:'确认操作'},
-   E('div','t-title',d?btn('t-circle',()=>a.star(d.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
-   d?deviceDetail(d,live,val,ratio,isFav):
+   h('div',{className:'t-panel'+(u.quick?' t-quick':''),role:'dialog','aria-modal':true,'aria-label':d?parent.name:'确认操作'},
+   E('div','t-title',d?btn('t-circle',()=>a.star(parent.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),parent?.features&&E('strong','t-device-title',parent.room+' · '+parent.name),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
+   functions,d?deviceDetail(d,live,val,ratio,isFav):
    E('div','t-detail',E('h2','',u.confirm.name),u.confirm.group&&E('div','t-affected',...u.confirm.targets.map(x=>E('span','',Array.isArray(u.confirm.room)&&u.confirm.room.length>1?x.area+' · '+x.name:x.name))),E('p','',u.confirm.group?(m.demo?'演示模式。':'真实设备。')+(u.confirm.op==='lights'?'仅开启上列灯光。':u.confirm.op==='dark'?'仅关闭上列灯光。':u.confirm.op==='climateOff'?'仅关闭上列空调。':'仅关闭列表内的灯光、空调、风扇和影音设备。'):'这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
  }
  const skin=u.theme===3?' t-sky-'+daylight(m,hour):''
@@ -655,7 +693,7 @@ function renderHome(h,u,m,a){
  E('main','t-page',u.p!==0&&u.p!==2&&E('h1','',tabs[u.p]),...page)),overlay,h('div',{'aria-live':'polite',className:'t-toast'},u.msg))
 }
 function controller(root,h,render,settings={}){
- let m=settings.model||demo(),u={p:0,room:'全部',theme:0,id:null,confirm:null,msg:'',favs:m.devices.slice(0,6).map(d=>d.id)}
+ let m=settings.model||demo(),u={p:0,room:'全部',theme:0,id:null,confirm:null,msg:'',favs:deviceCards(m.devices).cards.slice(0,6).map(d=>d.id)}
  const planKey='taco-plan:v1',bindingKey=planKey+':areas',viewKey=planKey+':view'
  const wide=typeof matchMedia==='function'?matchMedia('(min-width:960px) and (min-height:541px) and (orientation:landscape)'):null
  let code,mode,bindings={}
@@ -864,6 +902,8 @@ function controller(root,h,render,settings={}){
   clearTimeout(pageTimer);origin=el.getBoundingClientRect()
   const box=root.getBoundingClientRect()
   root.style.setProperty('--anchor',Math.max(22,Math.min(box.height-400,Math.max(-box.top+12,origin.top-box.top-140)))+'px')
+  const card=deviceCards(m.devices).byEntity.get(id)
+  if(card?.features)quick=false
   ui({id,quick});requestAnimationFrame(()=>{if(!cleaned&&u.id===id){fly(false);find('.t-close')?.focus({preventScroll:true})}})
  }
  let currentRequest=null,cameraTick
@@ -891,7 +931,9 @@ function controller(root,h,render,settings={}){
  function close(){
   stopCamera()
   dragging=false
-  const id=u.id;const done=()=>{
+  const back=u.confirm?.returnId
+  if(back&&m.devices.some(x=>x.id===back)){ui({id:back,confirm:null});return}
+  const id=deviceCards(m.devices).byEntity.get(u.id)?.id;const done=()=>{
    origin=null;ui({id:null,confirm:null,quick:false})
    if(!id)return
    const item=Array.from(root.querySelectorAll('[data-device]')).find(node=>node.dataset.device===id)
@@ -906,7 +948,7 @@ function controller(root,h,render,settings={}){
   if(op==='scene'&&m.scenes.some(s=>locks.has(s.id)))return notice('正在提交场景，请稍候')
   if(locks.has(id))return notice('等待设备响应')
   if(!m.demo&&!approved&&(['scene','run','rule','timer','clean'].includes(op)||['switch','cover'].includes(item.kind)&&op!=='stop')){
-   clearTimeout(pageTimer);origin=null;root.style.setProperty('--anchor',Math.max(30,Math.min(root.offsetHeight-335,-root.getBoundingClientRect().top+90))+'px');ui({id:null,confirm:{op,id,value,name:item.name+(op==='timer'?(value?' · '+value+' 分后关闭':' · 取消定时'):''),wasOn:item.on}});find('.t-close')?.focus({preventScroll:true});return
+   clearTimeout(pageTimer);origin=null;root.style.setProperty('--anchor',Math.max(30,Math.min(root.offsetHeight-335,-root.getBoundingClientRect().top+90))+'px');ui({id:null,confirm:{op,id,value,name:item.name+(op==='timer'?(value?' · '+value+' 分后关闭':' · 取消定时'):''),wasOn:item.on,returnId:u.id===id&&deviceCards(m.devices).byEntity.get(id)?.features?id:null}});find('.t-close')?.focus({preventScroll:true});return
   }
   const action=({toggle:item.on?'关闭':'开启',scene:'场景',run:'运行',rule:item.on?'停用':'启用',timer:value?value+' 分后关闭':'取消定时',set:'调至 '+value+(item.unit||''),clean:'清扫控制'})[op]||'调节'
   const name=item.name+' · '+action
@@ -1003,9 +1045,13 @@ function controller(root,h,render,settings={}){
   detail,close,act,slide,group,wake,sleep,wakeLock,camera:settings.camera?camera:null,
   full:()=>{const node=find('.t-camera');if(node?.requestFullscreen)node.requestFullscreen().catch(()=>notice('此浏览器不支持图片全屏'));else notice('此浏览器不支持图片全屏')},
   photo:room=>choosePhoto(room,src=>changePhoto(room,src),notice),clearPic:room=>changePhoto(room,null),
-  star:id=>ui({favs:u.favs.includes(id)?u.favs.filter(x=>x!==id):[id,...u.favs]}),
-  move:(from,to)=>ui({favs:ordered(u.favs,from,to)}),
-  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=planDemo(demo(),u.plan);saveTimers();ui({p:0,room:'全部',editing:false,activeScene:null});notice('已还原设备，保留外观和收藏')}}
+  chooseFeature:id=>{if(id!==u.id){stopCamera();ui({id,quick:false})}},
+  star:id=>{
+   const ids=deviceCards(m.devices).favorites(u.favs)
+   ui({favs:ids.includes(id)?ids.filter(x=>x!==id):[id,...ids]})
+  },
+  move:(from,to)=>ui({favs:ordered(deviceCards(m.devices).favorites(u.favs),from,to)}),
+  accept:()=>{let c=u.confirm;if(!c)return;ui({confirm:null,id:c.returnId&&m.devices.some(x=>x.id===c.returnId)?c.returnId:null});if(c.group)return runGroup(c);if(['rule','toggle'].includes(c.op)&&[...m.rules,...m.devices].find(x=>x.id===c.id)?.on!==c.wasOn)return notice('状态已变化，请重新操作');act(c.op,c.id,c.value,true)},exit:settings.exit,reset:()=>{m=planDemo(demo(),u.plan);saveTimers();ui({p:0,room:'全部',editing:false,activeScene:null});notice('已还原设备，保留外观和收藏')}}
  let touch
  function release(){
   if(press)clearTimeout(press.timer)
@@ -1098,7 +1144,7 @@ function controller(root,h,render,settings={}){
  paint()
  return {update(data){if(u.previewing&&(!data.online||!data.devices.some(d=>d.id===u.id&&!d.offline)))stopCamera();if(!data.online||!data.devices.some(d=>d.id===u.id)){dragging=false;u.id=null;origin=null}
  if(!data.online){release();clearSort();u.confirm=null;u.activeScene=null}
- if(!layoutSet&&!m.devices.length&&data.devices.length)u.favs=data.devices.slice(0,6).map(d=>d.id)
+ if(!layoutSet&&data.devices.length)u.favs=deviceCards(data.devices).cards.slice(0,6).map(d=>d.id)
  m={...data,logs:m.logs};paint()},destroy(){cleaned=true;stopCamera();release();clearSort()
   for(const [type,fn] of Object.entries(events))root.removeEventListener(type,fn,true)
   window.removeEventListener('blur',cancel);window.removeEventListener('pointerup',release)
