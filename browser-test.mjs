@@ -207,6 +207,7 @@ for (const engine of [chromium, webkit]) {
   assert.equal(await page.locator('.hub-overview [data-reading]').count(),4)
   const readings=page.locator('.hub-overview')
   assert.ok((await readings.boundingBox()).height<85)
+  assert.ok((await readings.boundingBox()).y<(await page.locator('.hub-batch').boundingBox()).y)
   assert.ok((await readings.boundingBox()).y<(await page.locator('.hub-grid').boundingBox()).y)
   await page.locator('[data-reading="light.demo_0"]').click()
   await click('关闭详情')
