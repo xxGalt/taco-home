@@ -1,5 +1,5 @@
 import {samplePlan,decodePlan,planArt,planDemo} from './src/plan.js'
-import {demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
+import {deviceCards,demo,perform,renderHome,controller,ordered,roomTargets,preferences,recommend,daylight,warnings,quickValues,expire} from './src/ui.js'
 import {adapt,command} from './src/adapter.js'
 function check(demo,perform,adapt,command,renderHome,controller){
  const results=[]
@@ -107,6 +107,17 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(cards({},{...dashboard,online:false}).length===0,'离线时不展示过期活动')
  ok(roomTargets(dashboard.devices,['客厅'],'climateOff').map(x=>x.id).join()==='climate.a','关闭空调不影响窗帘')
  ok(roomTargets([{kind:'climate',on:true,room:'客厅',toggle:false}],['客厅'],'climateOff').length===0,'跳过不支持关机的空调')
+ const combo=adapt({
+  'switch.screen':{state:'on'},'climate.main':{state:'unavailable'},
+  'switch.other':{state:'off',attributes:{friendly_name:'空调'}},
+  'switch.separate':{state:'off',attributes:{friendly_name:'空调'}}
+ },{}, {},{'switch.screen':{id:'unit',name:'空调'},'climate.main':{id:'unit',name:'空调'}})
+ const group=deviceCards(combo.devices)
+ ok(group.cards.length===3&&group.cards[0].name==='空调'&&group.cards[0].features.length===2,'相同硬件聚合，同名无编号不合并')
+ ok(group.cards[0].lost===1&&!group.cards[0].offline&&cards({},combo).length===1,'部分不可用时保留其余功能和单个活动卡片')
+ ok(group.favorites(['switch.screen','climate.main']).join()==='climate.main','原有多项收藏合并')
+ ok(group.cards[0].features[1]===combo.devices[0]&&group.cards[0].toggle===false,'保留原始功能，整卡不直接操作设备')
+ ok(nodes.filter(n=>n.props['data-device']==='climate.demo_1').length===1&&!nodes.some(n=>n.props['data-device']==='switch.ac_display'),'首页仅显示一张空调卡')
  const readonly=cards({},{...fresh,readOnly:true})
  ok(readonly.length>0&&readonly.every(n=>walk(n).filter(c=>c.props.className==='hub-toggle').every(b=>b.props.disabled)),'只读模式禁用快捷开关')
  const overviewNodes=(p,props={})=>walk(renderHome(h,{...ui,p,...props},fresh,{}))

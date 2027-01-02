@@ -148,7 +148,7 @@ for (const engine of [chromium, webkit]) {
     const icon=node=>getComputedStyle(node.querySelector('.t-sico'))
     return [getComputedStyle(a).backgroundColor===getComputedStyle(b).backgroundColor,
      icon(a).backgroundColor===icon(b).backgroundColor,icon(a).boxShadow!==icon(b).boxShadow,
-     icon(a).boxShadow.includes('20px')]
+     getComputedStyle(a).boxShadow.includes('20px')&&!getComputedStyle(b).boxShadow.includes('20px')]
    })
    assert.deepEqual(style,[true,true,true,true])
   }
@@ -219,8 +219,18 @@ for (const engine of [chromium, webkit]) {
   assert.equal(await page.locator('.hub-card').count(),1)
   await click('清除房间筛选')
   assert.equal(await page.locator('.hub-card').count(),4)
-  await click('客厅空调升高')
-  assert.match(await page.locator('[data-device="climate.demo_1"]').innerText(),/26/)
+  await click('客厅空调详情')
+  assert.equal(await page.locator('[data-function]').count(),3)
+  await page.locator('[data-function="switch.ac_display"]').click()
+  await click('开启设备')
+  assert.match(await page.locator('[data-function="switch.ac_display"]').innerText(),/已开启/)
+  assert.match(await page.locator('[data-function="switch.ac_tone"]').innerText(),/已关闭/)
+  assert.equal(await page.locator('[data-reading]').count(),4)
+  await click('关闭设备')
+  await page.locator('[data-function="climate.demo_1"]').click()
+  await click('升高温度')
+  assert.match(await page.locator('.t-num').innerText(),/26/)
+  await click('关闭详情')
   await click('客厅落地灯降低')
   assert.match(await page.locator('[data-device="light.demo_0"]').innerText(),/66%/)
   assert.equal(await page.locator('[data-reading="light.demo_0"]').innerText(),'66%')

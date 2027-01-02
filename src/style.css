@@ -209,10 +209,14 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 #taco-home .t-faces b{position:relative;width:25px;height:25px;margin-left:-5px;border-radius:100%;background:#435579;box-shadow:0 0 0 1px #ffffff50;display:grid;place-items:center;font-size:11px}
 #taco-home .t-faces .is-home{background:#d6f0e4;color:#165041}
 #taco-home .t-alert svg{color:#ffdfa4}
-/* Scene selection lives on the icon. Keep the glass surface identical. */
+/* Follow the full glass outline, including in the floor-plan rail. */
+#taco-home button.t-sc[aria-pressed="true"]{
+ box-shadow:inset 0 0 0 1.4px rgba(var(--glow),.94),inset 0 0 15px rgba(var(--glow),.15),
+  0 0 7px rgba(var(--glow),.42),0 0 20px 2px rgba(var(--glow),.26)
+}
 #taco-home .t-sc[aria-pressed="true"] .t-sico{
  color:rgb(var(--glow));
- box-shadow:inset 0 0 0 1px rgba(var(--glow),.74),inset 0 0 11px rgba(var(--glow),.19),0 0 7px rgba(var(--glow),.52),0 0 20px 3px rgba(var(--glow),.29)
+ box-shadow:inset 0 0 0 1px rgba(var(--glow),.52),0 0 8px rgba(var(--glow),.18)
 }
 #taco-home .t-sc[aria-pressed="true"] .t-sico svg{filter:drop-shadow(0 0 4px rgba(var(--glow),.54))}
 #taco-home .t-sico{transition:color .22s ease-out,box-shadow .26s ease-out}
@@ -476,3 +480,12 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
  #taco-home .hub-controls>button{padding:0 12px}
  #taco-home .hub-grid{gap:10px}
 }
+
+#taco-home .hub-multi .hub-main{flex:1}
+#taco-home .t-device-title{min-width:0;text-align:center;overflow-wrap:anywhere;font-size:16px}
+#taco-home .t-functions{margin:12px 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(82px,100%),1fr));gap:6px}
+#taco-home .t-functions button{border-radius:15px;padding:9px 5px;min-height:54px;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff18}
+#taco-home .t-functions button[aria-pressed="true"]{background:#c4e7ff1a;box-shadow:inset 0 0 0 1px #c4e7ffad}
+#taco-home .t-functions .t-name{text-align:center;gap:3px}
+#taco-home .t-functions strong{font-size:14px}
+#taco-home .t-functions small{font-size:11px}

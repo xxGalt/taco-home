@@ -21,12 +21,13 @@ export async function connect(update:(model:State)=>void){
  let up=conn.connected
 
  const rooms:Record<string,string>={}
+ const hardware:Record<string,{id:string;name:string}>={}
  const readOnly=env.VITE_HA_CONTROL!=='enabled'
  const state=()=>({...adapt({},rooms),online:false,readOnly})
  let current:State=state()
  let states:Record<string,unknown>={}
  const refresh=()=>{
-  current={...adapt(states,rooms,timers),online:up&&conn.connected,readOnly}
+  current={...adapt(states,rooms,timers,hardware),online:up&&conn.connected,readOnly}
   update(current)
  }
  const disconnect=()=>{up=false;current={...current,online:false};update(current)}
@@ -34,13 +35,15 @@ export async function connect(update:(model:State)=>void){
  conn.addEventListener('reconnect-error',disconnect)
  conn.addEventListener('ready',()=>{up=true})
  const stop=subscribeEntities(conn,entities=>{states=entities;up=conn.connected;refresh()})
- type Registry={entity_id?:string;device_id?:string;id?:string;area_id?:string;name?:string}
+ type Registry={entity_id?:string;device_id?:string;id?:string;area_id?:string;name?:string;name_by_user?:string}
  const list=(type:string)=>conn.sendMessagePromise<Registry[]>({type:'config/'+type+'/list'}).catch(()=>[])
  Promise.all(['area_registry','device_registry','entity_registry'].map(list)).then(([areas,devices,entities])=>{
   const names=new Map(areas.map(a=>[a.area_id,a.name] as const))
-  const lookup=new Map(devices.map(d=>[d.id,d.area_id] as const))
+  const lookup=new Map(devices.map(d=>[d.id,d] as const))
   for(const e of entities){
-   const name=names.get(e.area_id||lookup.get(e.device_id))
+   const device=e.device_id?lookup.get(e.device_id):undefined
+   const name=names.get(e.area_id||device?.area_id)
+   if(e.entity_id&&e.device_id)hardware[e.entity_id]={id:e.device_id,name:device?.name_by_user||device?.name||''}
    if(e.entity_id&&name)rooms[e.entity_id]=name
   }
   refresh()
