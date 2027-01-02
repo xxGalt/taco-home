@@ -1,5 +1,5 @@
-function adapt(states,rooms={},meter='',timers={}){
- const m={members:[],alerts:[],sun:'',condition:'',climate:Object.create(null),demo:false,online:true,devices:[],rules:[],scenes:[],series:[],logs:[],weather:null,power:null,indoor:null,humidity:null}
+function adapt(states,rooms={},timers={}){
+ const m={members:[],alerts:[],sun:'',condition:'',climate:Object.create(null),demo:false,online:true,devices:[],rules:[],scenes:[],logs:[],weather:null,indoor:null,humidity:null}
  const glyph={camera:'image',vacuum:'circle',light:'lamp-floor',climate:'snowflake',cover:'blinds',switch:'plug',fan:'fan',media_player:'speaker'}
  for(const [id,e] of Object.entries(states)){
   const kind=id.split('.')[0],s=e.state,b=e.attributes||{},name=b.friendly_name||id,room=rooms[id]||'未分配'
@@ -19,11 +19,12 @@ function adapt(states,rooms={},meter='',timers={}){
    if(room==='客厅'){m.indoor=values[0];m.humidity=values[1]}
   }
   if(kind==='weather'&&!offline&&b.temperature!=null&&!m.weather)m.weather='室外 '+b.temperature+(b.temperature_unit||'°C')
-  if(kind==='sensor'&&id===meter&&!offline&&Number.isFinite(Number(s))&&['kW','W'].includes(b.unit_of_measurement))m.power=Math.round(Number(s)*(b.unit_of_measurement==='kW'?1000:1))
   if(kind==='scene'){m.scenes.push({id,name,icon:'sparkles',offline:s==='unavailable'});continue}
   if(kind==='automation'){m.rules.push({id,name,on:s==='on',offline,last:b.last_triggered?new Date(b.last_triggered).toLocaleString('zh-CN'):'暂无记录'});continue}
   if(!Object.hasOwn(glyph,kind))continue
-  const on=!offline&&!['closed','off','standby'].includes(s),bits=b.supported_features||0
+  const enabled=kind==='camera'?['streaming','recording'].includes(s):
+   kind==='vacuum'?['cleaning','returning'].includes(s):!['closed','off','standby'].includes(s)
+  const on=!offline&&enabled,bits=b.supported_features||0
   let v=0,min=0,max=100,range=false,step=1,unit='%',toggle=true
   if(kind==='light'){v=Math.round((b.brightness??0)*100/255);range=(b.supported_color_modes||[]).some(x=>!['onoff','unknown'].includes(x))}
   if(kind==='climate'){
@@ -36,7 +37,7 @@ function adapt(states,rooms={},meter='',timers={}){
   }
   if(kind==='fan'){v=b.percentage??0;range=!!(bits&1);step=b.percentage_step||1}
   if(kind==='media_player'){v=Math.round((b.volume_level??0)*100);range=!!(bits&4)&&on&&b.volume_level!=null;toggle=!!(bits&(on?256:128))}
-  const extra={}
+  const extra={state:s}
   if(kind==='light'){
    const colors=b.supported_color_modes||[]
    if(colors.includes('color_temp'))Object.assign(extra,{rangeK:[b.min_color_temp_kelvin||2000,b.max_color_temp_kelvin||6500],kelvin:b.color_temp_kelvin})
@@ -61,7 +62,7 @@ function adapt(states,rooms={},meter='',timers={}){
   if(typeof timerId==='string'&&/^timer\.[a-z0-9_]+$/.test(timerId)&&['active','idle'].includes(timer?.state)){
    extra.timerId=timerId;extra.deadline=timer.state==='active'?Date.parse(timer.attributes?.finishes_at)||0:0
   }
-  m.devices.push({id,name,room,kind,on:kind==='vacuum'?s==='cleaning':on,icon:glyph[kind],min,max,v,range:range&&max>min,step,unit,offline,toggle,...extra})
+  m.devices.push({id,name,room,kind,on,icon:glyph[kind],min,max,v,range:range&&max>min,step,unit,offline,toggle,...extra})
  }
  return m
 }

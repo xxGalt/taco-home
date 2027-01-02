@@ -1,12 +1,12 @@
 import React,{createElement as make,useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LampFloor,Snowflake,Blinds,Speaker,Lamp,Fan,Lightbulb,LampDesk,Plug,House,DoorOpen,Clapperboard,Moon,Dot,PanelsTopLeft,Sparkles,Zap,Workflow,Server,ChevronRight,CloudSun,Thermometer,Droplets,History,Play,Radio,Blocks,CircleAlert,HardDrive,Globe,Image,Star,X,Circle} from 'lucide-react'
+import {LampFloor,Snowflake,Blinds,Speaker,Lamp,Fan,Lightbulb,LampDesk,Plug,House,DoorOpen,Clapperboard,Moon,Dot,PanelsTopLeft,Sparkles,LayoutDashboard,Workflow,Server,ChevronRight,CloudSun,Thermometer,Droplets,History,Play,Radio,Blocks,CircleAlert,HardDrive,Globe,Image,Star,X,Circle} from 'lucide-react'
 import {controller} from './ui.js'
 import {adapt} from './adapter.js'
 import {available,callback,connect} from './ha'
 import './style.css'
 
-const icons={LampFloor,Snowflake,Blinds,Speaker,Lamp,Fan,Lightbulb,LampDesk,Plug,House,DoorOpen,Clapperboard,Moon,Dot,PanelsTopLeft,Sparkles,Zap,Workflow,Server,ChevronRight,CloudSun,Thermometer,Droplets,History,Play,Radio,Blocks,CircleAlert,HardDrive,Globe,Image,Star,X,Circle}
+const icons={LampFloor,Snowflake,Blinds,Speaker,Lamp,Fan,Lightbulb,LampDesk,Plug,House,DoorOpen,Clapperboard,Moon,Dot,PanelsTopLeft,Sparkles,LayoutDashboard,Workflow,Server,ChevronRight,CloudSun,Thermometer,Droplets,History,Play,Radio,Blocks,CircleAlert,HardDrive,Globe,Image,Star,X,Circle}
 function h(tag:string,props:any,...children:React.ReactNode[]):React.ReactNode{
  if(tag==='i'){
   const key=props['data-lucide'].split('-').map((part:string)=>part[0].toUpperCase()+part.slice(1)).join('')

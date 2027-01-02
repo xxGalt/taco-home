@@ -92,7 +92,7 @@ function roomPosition(r,x,y){
  return {left:(r.x+r.w*x/100+6)/10.12+'%',top:(r.y+r.h*y/100+6)/9.12+'%'}
 }
 function boardView(h,u,m,a,tools){
- const {E,i,btn,text,status,deck,alerts,clock,allRooms,targets}=tools
+ const {E,i,btn,text,status,deck,overview,allRooms,targets}=tools
  const rooms=u.plan,selected=rooms.find(r=>r.id===u.zone)
  const shapes=[],names=[],markers=[]
  for(const r of rooms){
@@ -120,8 +120,7 @@ function boardView(h,u,m,a,tools){
  const map=E('div','fp-stage',
   h('div',{className:'fp-viewport','aria-label':'全屋户型图'},
    h('div',{className:'fp-map',style:{transform:'translate('+(u.panX||0)+'px,'+(u.panY||0)+'px) scale('+zoom+')'}},
-    h('img',{src:u.art,alt:'',draggable:false}),...shapes,...names,...markers)),
-  E('div','fp-zoom',btn('',()=>a.zoom(-.5),'缩小户型','−'),btn('',()=>a.zoom(0),'还原户型',Math.round(zoom*100)+'%'),btn('',()=>a.zoom(.5),'放大户型','＋')))
+    h('img',{src:u.art,alt:'',draggable:false}),...shapes,...names,...markers)))
  let panel
  if(selected){
   const r=selected,areas=areaNames(r,u),devices=mapDevices(r,u,m.devices)
@@ -145,10 +144,7 @@ function boardView(h,u,m,a,tools){
     h('option',{value:''},'自动 · '+r.areas.join(' / ')),...allRooms.filter(n=>n&&n!=='未分配').map(n=>h('option',{key:n,value:n},n)))),
    E('small','fp-help','点图标控制 · 点名称调节'))
  }
- return E('div','fp-board',map,E('div','fp-aside',deck,panel||E('div','fp-idle',
-  E('div','t-title',E('h2','','全屋概览'),clock),alerts,
-  E('p','','点房间查看设备，长按图标调节'),
-  E('small','',u.custom?'本机户型 · 设备位置为示意':'示例户型 · 设备位置为示意'))))
+ return E('div','fp-board',map,E('div','fp-aside',deck,panel||overview))
 }
 function planDemo(m,rooms){
  const extras={A:['light','床头灯','lamp'],B:['light','台灯','lamp-desk'],K:['light','操作台灯','lightbulb'],
@@ -157,7 +153,7 @@ function planDemo(m,rooms){
   if(!extras[r.id])continue
   const [kind,name,icon]=extras[r.id]
   m.devices.push({kind,id:kind+'.sample_'+r.id,name,room:r.name,icon,on:false,min:0,max:100,step:1,v:60,
-   range:kind==='light',unit:'%',w:10})
+   range:kind==='light',unit:'%'})
  }
  return m
 }

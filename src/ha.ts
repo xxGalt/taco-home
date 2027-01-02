@@ -26,7 +26,7 @@ export async function connect(update:(model:State)=>void){
  let current:State=state()
  let states:Record<string,unknown>={}
  const refresh=()=>{
-  current={...adapt(states,rooms,env.VITE_POWER_ENTITY||'',timers),online:up&&conn.connected,readOnly}
+  current={...adapt(states,rooms,timers),online:up&&conn.connected,readOnly}
   update(current)
  }
  const disconnect=()=>{up=false;current={...current,online:false};update(current)}

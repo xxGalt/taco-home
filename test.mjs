@@ -13,9 +13,9 @@ function check(demo,perform,adapt,command,renderHome,controller){
  perform(m,'set',ds[0].id,0);ok(!ds[0].on,'亮度 0')
  perform(m,'run','r0');ok(ds[0].on,'执行自动化')
  perform(m,'rule','r0');ok(!m.rules[0].on,'停用自动化')
- const data=adapt({'light.a':{state:'on',attributes:{brightness:102,supported_color_modes:['brightness']}},'sensor.w':{state:'1.25',attributes:{unit_of_measurement:'kW'}},'lock.d':{state:'locked'},'switch.a':{state:'unavailable'},'climate.a':{state:'cool',attributes:{temperature:25,supported_features:1}},'cover.a':{state:'open',attributes:{supported_features:7}},'automation.a':{state:'on'}},{'light.a':'书房'},'sensor.w')
+ const data=adapt({'light.a':{state:'on',attributes:{brightness:102,supported_color_modes:['brightness']}},'lock.d':{state:'locked'},'switch.a':{state:'unavailable'},'climate.a':{state:'cool',attributes:{temperature:25,supported_features:1}},'cover.a':{state:'open',attributes:{supported_features:7}},'automation.a':{state:'on'}},{'light.a':'书房'})
  ok(data.devices.length===4&&!data.devices.some(d=>d.kind==='lock'),'门锁排除')
- ok(data.power===1250&&data.devices[0].room==='书房'&&data.devices[0].v===40,'电表、房间和亮度映射')
+ ok(data.devices[0].room==='书房'&&data.devices[0].v===40,'房间和亮度映射')
  ok(command('set',data.devices[0],25)[2].brightness_pct===25,'灯光指令')
  ok(command('set',data.devices[2],24)[2].temperature===24,'空调指令')
  ok(command('set',data.devices[3],40)[2].position===40,'窗帘指令')
@@ -26,7 +26,7 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(blocked('toggle',{id:'lock.a'}),'禁止门锁指令')
  const h=(tag,props,...children)=>({tag,props,children})
  for(const model of [m,data,adapt({})]){
-  const u={p:0,period:1,theme:0,room:'全部',favs:model.devices.map(d=>d.id)}
+  const u={p:0,theme:0,room:'全部',favs:model.devices.map(d=>d.id)}
   for(let p=0;p<5;p++){
    u.p=p
    const view=renderHome(h,u,model,{})
@@ -64,17 +64,17 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(roomTargets([{on:true,kind:'light',room:'未分配'}],'未分配','off').length===0,'禁止未分配批量操作')
  perform(v4,'color',l.id,'#54bcff');perform(v4,'mode',ac.id,'heat');perform(v4,'transport',media.id,'next')
  ok(l.color==='#54bcff'&&ac.mode==='heat'&&media.playing,'颜色、模式、播放')
- const linked=adapt({'light.a':{state:'on',attributes:{supported_color_modes:['hs','color_temp']}},'timer.test':{state:'idle'},'person.a':{state:'home'},'binary_sensor.w':{state:'on',attributes:{device_class:'window'}},'sensor.b':{state:'12',attributes:{device_class:'battery',unit_of_measurement:'%'}}},{},'',{'light.a':'timer.test'})
+ const linked=adapt({'light.a':{state:'on',attributes:{supported_color_modes:['hs','color_temp']}},'timer.test':{state:'idle'},'person.a':{state:'home'},'binary_sensor.w':{state:'on',attributes:{device_class:'window'}},'sensor.b':{state:'12',attributes:{device_class:'battery',unit_of_measurement:'%'}}},{},{'light.a':'timer.test'})
  ok(linked.members[0].state==='home'&&warnings(linked,0).length===2,'真实成员和门窗低电量映射')
  ok(command('timer',linked.devices[0],30)[2].duration===1800&&command('timer',linked.devices[0],0)[1]==='cancel','已绑定定时器')
  ok(blocked('timer',data.devices[0],15)&&blocked('timer',linked.devices[0],-1)&&expire(linked,Infinity)===0,'未授权定时和离线补发拦截')
  ok(command('color',linked.devices[0],'#ff6384')[2].rgb_color.join()==='255,99,132'&&blocked('color',linked.devices[0],'bad'),'调色指令边界')
- const ui={p:0,period:1,theme:3,room:'全部',favs:v4.devices.map(d=>d.id)}
+ const ui={p:0,theme:3,room:'全部',favs:v4.devices.map(d=>d.id)}
  const walk=node=>node?.tag?[node,...node.children.flatMap(walk)]:[]
  let go
  const nodes=walk(renderHome(h,ui,v4,{go:(...args)=>{go=args}}))
  ok(!nodes.some(n=>n.props['aria-pressed']==='true'),'推荐场景不冒充已执行场景')
- for(const p of [0,2]){
+ for(const p of [0,3]){
   const chosen=walk(renderHome(h,{...ui,p,activeScene:'s4'},v4,{})).filter(n=>n.props['aria-pressed']==='true')
   ok(chosen.length===1&&chosen[0].props['aria-label']==='起床','首页与智能页同步场景 '+p)
  }
@@ -82,7 +82,7 @@ function check(demo,perform,adapt,command,renderHome,controller){
  nodes.find(n=>n.props['aria-label']==='灯光开启').props.onClick()
  ok(go[0]===1&&go[1].kind==='light'&&go[1].only,'从首页进入已开灯光')
  for(const mode of [0,1,2,3])renderHome(h,{...ui,p:1,mode},v4,{})
- for(const smart of [0,1,2])renderHome(h,{...ui,p:2,smart},v4,{})
+ for(const smart of [0,1,2])renderHome(h,{...ui,p:3,smart},v4,{})
  ok(walk(renderHome(h,{...ui,sleeping:true},v4,{})).some(n=>n.props['aria-label']==='唤醒控制台'),'待机页面和唤醒按钮')
  const cam=adapt({'camera.a':{state:'idle',attributes:{}}}).devices[0]
  ok(!cam.toggle&&blocked('toggle',cam),'摄像头仅允许私网预览')
@@ -95,6 +95,20 @@ function check(demo,perform,adapt,command,renderHome,controller){
  ok(mapNodes.filter(n=>n.props['data-device']).every(n=>fresh.devices.some(d=>d.room==='客厅'&&d.id===n.props['data-device'])),'设备按房间隔离')
  ok(roomTargets(fresh.devices,['客厅','餐厅'],'dark').every(d=>d.kind==='light'&&d.on),'关灯排除非灯设备')
  ok(roomTargets([{room:'未分配',kind:'light',on:true}],['未分配'],'dark').length===0,'禁止组合区域操作未分配设备')
+ const dashboard=adapt({
+  'camera.idle':{state:'idle'},'camera.a':{state:'recording'},'vacuum.r':{state:'returning'},
+  'vacuum.d':{state:'docked'},'switch.a':{state:'unavailable'},'light.a':{state:'off'},
+  'media_player.a':{state:'standby'},'cover.a':{state:'open'},'climate.a':{state:'cool',attributes:{supported_features:128}}
+ },{'climate.a':'客厅','cover.a':'客厅'})
+ const cards=(u,m=dashboard)=>walk(renderHome(h,{...ui,p:2,...u},m,{})).filter(n=>n.props['data-device'])
+ ok(cards({}).map(n=>n.props['data-device']).join()==='camera.a,vacuum.r,cover.a,climate.a','中枢仅展示开启、录像和运行中的设备')
+ ok(cards({scope:'offline'}).length===1&&cards({scope:'all'}).length===9,'全部和不可用列表')
+ ok(cards({hubRoom:'客厅'}).length===2,'房间范围')
+ ok(cards({},{...dashboard,online:false}).length===0,'离线时不展示过期活动')
+ ok(roomTargets(dashboard.devices,['客厅'],'climateOff').map(x=>x.id).join()==='climate.a','关闭空调不影响窗帘')
+ ok(roomTargets([{kind:'climate',on:true,room:'客厅',toggle:false}],['客厅'],'climateOff').length===0,'跳过不支持关机的空调')
+ const readonly=cards({},{...fresh,readOnly:true})
+ ok(readonly.length>0&&readonly.every(n=>walk(n).filter(c=>c.props.className==='hub-toggle').every(b=>b.props.disabled)),'只读模式禁用快捷开关')
  return results
 }
 console.log(check(demo,perform,adapt,command,renderHome,controller))
