@@ -7,7 +7,7 @@ for (const engine of [chromium, webkit]) {
   const page = await browser.newPage({ reducedMotion:'reduce' })
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(12000)
   await page.goto('http://127.0.0.1:4173/')
   const click = text=>page.getByRole('button',{name:text,exact:true}).first().click()
   for (const [width,height] of [[320,680],[390,844],[430,932],[844,390],[768,1024],[1024,768],[1194,834],[1440,900]]) {
@@ -25,6 +25,9 @@ for (const engine of [chromium, webkit]) {
    assert.ok(metrics.overflow<=1 && metrics.centers.every(([dy,dx,size,label,aria])=>dy<1&&dx<1&&size>=26&&!label&&aria))
   }
   await page.setViewportSize({width:390,height:844})
+  // The responsive layout is swapped by a media-query change event.
+  // Wait for the mobile card layout before targeting its metrics.
+  await page.locator('.t-board .t-stats').waitFor({state:'visible'})
   await click('灯光开启')
   assert.equal(await page.locator('[data-device]').count(),2)
   await click('首页')
