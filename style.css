@@ -41,10 +41,10 @@
 #taco-home .t-sc{padding:12px 14px;justify-content:flex-start;border-radius:21px;min-height:66px;font-weight:500;gap:10px;overflow-wrap:anywhere;background-color:#1e29496b}
 #taco-home .t-sico,#taco-home .t-circle{display:inline-flex;width:44px;height:44px;justify-content:center;align-items:center;border-radius:50%;background:#ffffff20;flex:none;position:relative}
 #taco-home .t-sico{height:36px;width:36px;box-shadow:inset 0 1px 1px #ffffff38,inset 0 0 0 1px #ffffff12;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-#taco-home .t-c0{--glow:255,222,159;--ink:#805220}
-#taco-home .t-c1{--glow:178,244,221;--ink:#205e58}
-#taco-home .t-c2{--glow:255,194,187;--ink:#854846}
-#taco-home .t-c3{--glow:202,201,255;--ink:#4d488c}
+#taco-home .t-c0{--glow:255,222,159}
+#taco-home .t-c1{--glow:178,244,221}
+#taco-home .t-c2{--glow:255,194,187}
+#taco-home .t-c3{--glow:202,201,255}
 #taco-home .t-device{position:relative;overflow:hidden;transition:background .28s,transform .3s}
 #taco-home .t-main{display:flex;align-items:stretch;flex-direction:column;justify-content:space-between;width:100%;padding:15px 17px;min-height:135px;text-align:left}
 #taco-home .t-name{display:grid;gap:4px;overflow-wrap:anywhere;min-width:0;text-align:left}
@@ -199,7 +199,7 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 #taco-home .t-stats button{min-width:0;padding:0 5px;flex:1 1 82px}
 #taco-home .t-stats button span{white-space:nowrap}
 #taco-home .t-stats button small{font-size:12px;opacity:.91}
-#taco-home .t-rail{display:flex;flex-direction:column-reverse}
+#taco-home .t-rail{display:flex;flex-direction:column}
 #taco-home .t-strip,#taco-home .t-between,#taco-home .t-filters,#taco-home .t-recommend,#taco-home .t-faces,#taco-home .t-playing{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #taco-home .t-between{justify-content:space-between}
 #taco-home .t-strip{gap:4px 14px;margin-top:8px}
@@ -209,21 +209,23 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 #taco-home .t-faces b{position:relative;width:25px;height:25px;margin-left:-5px;border-radius:100%;background:#435579;box-shadow:0 0 0 1px #ffffff50;display:grid;place-items:center;font-size:11px}
 #taco-home .t-faces .is-home{background:#d6f0e4;color:#165041}
 #taco-home .t-alert svg{color:#ffdfa4}
-#taco-home .t-sc[aria-pressed="true"]{
- background-color:#262e4c91;
- box-shadow:inset 0 0 0 1.4px rgba(var(--glow),.95),inset 0 0 16px rgba(var(--glow),.17),0 0 6px rgba(var(--glow),.38),0 0 19px rgba(var(--glow),.25)
+/* Scene selection lives on the icon. Keep the glass surface identical. */
+#taco-home .t-sc[aria-pressed="true"] .t-sico{
+ color:rgb(var(--glow));
+ box-shadow:inset 0 0 0 1px rgba(var(--glow),.74),inset 0 0 11px rgba(var(--glow),.19),0 0 7px rgba(var(--glow),.52),0 0 20px 3px rgba(var(--glow),.29)
 }
-#taco-home .t-sc[aria-pressed="true"] .t-sico{background:rgb(var(--glow));color:var(--ink);box-shadow:inset 0 1px 1px #ffffff80,0 0 12px rgba(var(--glow),.32)}
-#taco-home .t-recommend{font-size:12px;opacity:.95;gap:3px;margin-top:9px}
+#taco-home .t-sc[aria-pressed="true"] .t-sico svg{filter:drop-shadow(0 0 4px rgba(var(--glow),.54))}
+#taco-home .t-sico{transition:color .22s ease-out,box-shadow .26s ease-out}
+#taco-home .t-recommend{min-height:17px;font-size:12px;opacity:.95;gap:3px;margin-top:9px}
 #taco-home .t-recommend svg{color:#ffd69d}
 #taco-home .t-filters{margin:14px 0;gap:6px}
 #taco-home .t-filters button,#taco-home .t-soft,#taco-home .t-choices button{font-size:14px;min-height:44px;border-radius:24px;padding:0 15px}
 #taco-home .t-filters button:not(.t-chosen),#taco-home .t-soft,#taco-home .t-choices button:not(.t-chosen){background:#22355060;box-shadow:inset 0 0 0 1px #ffffff21}
 #taco-home .t-space{height:18px}
-#taco-home .t-issue,#taco-home .t-place{width:100%;text-align:left;justify-content:space-between;min-height:54px}
-#taco-home .t-issue>*:first-child,#taco-home .t-place small{margin-left:auto}
+#taco-home .t-issue{width:100%;text-align:left;justify-content:space-between;min-height:54px}
+#taco-home .t-issue>*:first-child{margin-left:auto}
 #taco-home .t-issue .t-name:first-child{margin-left:0}
-#taco-home .t-issue+.t-issue,#taco-home .t-place+.t-place{border-top:1px solid #ffffff26}
+#taco-home .t-issue+.t-issue{border-top:1px solid #ffffff26}
 #taco-home .t-row{overflow-wrap:anywhere;padding-block:4px}
 #taco-home .t-row b{min-width:0;font-size:14px}
 #taco-home .t-row .t-segs button{font-size:13px;padding-inline:10px;white-space:normal;overflow-wrap:anywhere}
@@ -305,7 +307,6 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
  #taco-home .t-deck .t-title{margin-top:0}
  #taco-home .t-deck .t-scenes{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
  #taco-home .t-deck .t-sc{padding:10px;min-height:59px;border-radius:19px;gap:6px;font-size:14px}
- #taco-home .t-place{min-height:46px;border-top:1px solid #ffffff24}
  #taco-home .t-stats button{padding:0 2px;gap:6px}
 }
 @media(min-width:960px) and (max-width:1200px) and (min-height:541px) and (orientation:landscape){
@@ -352,8 +353,6 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 #taco-home .fp-aside{display:grid;align-content:start;min-width:0;gap:18px}
 #taco-home .fp-board .t-scenes{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 #taco-home .fp-board .t-sc{border-radius:15px;background:#c6d2df20;box-shadow:inset 0 0 0 1px #ffffff18;padding:8px;gap:7px;min-height:56px}
-#taco-home .fp-board .t-sc[aria-pressed=true]{background:#f2eadc;color:#1d2a38;box-shadow:0 0 11px #ffe4ba26}
-#taco-home .fp-board .t-sc[aria-pressed=true] .t-sico{background:#0001;color:inherit;box-shadow:none}
 #taco-home .fp-board .t-title{margin:0 0 10px}
 #taco-home .fp-board h2{font-size:19px;font-weight:550}
 #taco-home .fp-pop{border-radius:21px;background:#19283ac7;box-shadow:0 7px 28px #0f20351c,inset 0 0 0 1px #ffffff25;backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);padding:10px 15px 14px;min-width:0}
@@ -398,20 +397,21 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 #taco-home .fp-frame .t-custom+.t-haze{background:linear-gradient(#0e1c3199,#13233666 63%,#101a2833)}
 
 /* Home summary and active-device console */
-#taco-home .hub-overview{padding:10px 16px 12px;min-width:0;background-color:#0f213b50}
-#taco-home .hub-overview .t-title{margin:0 0 4px}
-#taco-home .hub-entry{width:100%;justify-content:space-between;gap:8px;padding:6px 0 12px}
-#taco-home .hub-entry span{display:flex;align-items:center;gap:5px;font-size:13px}
-#taco-home .hub-entry span:first-child{align-items:flex-start;flex-direction:column}
-#taco-home .hub-entry b{font-size:clamp(19px,2.1cqw,26px);font-weight:550;letter-spacing:-.6px}
-#taco-home .hub-entry small,#taco-home .hub-calm{font-size:13px;opacity:.78}
-#taco-home .hub-rooms{border-block:1px solid #ffffff26}
-#taco-home .hub-room{min-height:44px;font-size:14px;gap:6px}
-#taco-home .hub-room span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#taco-home .hub-room small{margin-left:auto;display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
-#taco-home .hub-room svg{opacity:.76}
-#taco-home .hub-overview .t-strip{margin-top:5px;gap:0 12px}
-#taco-home .hub-overview .t-strip button{font-size:12px}
+#taco-home .hub-overview{display:flex;align-items:center;gap:16px;grid-column:1/-1;padding:8px 14px;min-width:0;max-width:100%;background-color:#0f213b50;border-radius:19px}
+#taco-home .hub-caption{flex:none;display:grid;gap:3px}
+#taco-home .hub-caption h2{font-size:15px;font-weight:550;line-height:1.3}
+#taco-home .hub-caption small,#taco-home .hub-none{font-size:12px;opacity:.8}
+#taco-home .hub-track{display:flex;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
+#taco-home .hub-track::-webkit-scrollbar{display:none}
+#taco-home .hub-cluster{display:flex;align-items:center;gap:4px;border-left:1px solid #ffffff26;padding-inline:10px;flex:none}
+#taco-home .hub-cluster button{font-size:14px;white-space:nowrap;border-radius:13px;min-width:44px}
+#taco-home .hub-cluster button:focus-visible{outline-offset:-3px}
+#taco-home .hub-cluster .hub-room{font-size:13px;opacity:.8;padding-inline:4px}
+#taco-home .hub-reading{font-variant-numeric:tabular-nums;padding-inline:9px;gap:6px}
+#taco-home .hub-reading svg{color:#dce7f4}
+#taco-home .hub-reading.fp-light svg{color:#ffda92}
+#taco-home .hub-reading.fp-climate svg{color:#a8ddff}
+@media(hover:hover){#taco-home .hub-cluster button:hover{background:#ffffff12}}
 #taco-home .hub-live{container-type:inline-size;min-width:0}
 #taco-home .hub-head,#taco-home .hub-toolbar,#taco-home .hub-batch,#taco-home .hub-tabs,#taco-home .hub-controls,#taco-home .hub-step{display:flex;align-items:center;gap:8px}
 #taco-home .hub-head,#taco-home .hub-toolbar{justify-content:space-between;flex-wrap:wrap}
@@ -453,19 +453,20 @@ html,body{margin:0;background:#172943;color:white;font-family:system-ui}
 @media(min-width:960px) and (min-height:541px) and (orientation:landscape){
  #taco-home .hub-live{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px}
  #taco-home .hub-head{justify-content:flex-start;gap:20px}
- #taco-home .hub-batch{margin:0;justify-content:flex-end}
+ #taco-home .hub-batch{grid-row:1;grid-column:2;margin:0;justify-content:flex-end}
  #taco-home .hub-toolbar,#taco-home .hub-grid,#taco-home .hub-empty{grid-column:1/-1}
  #taco-home .hub-toolbar{margin:0}
  #taco-home .hub-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:959px),(max-height:540px),(orientation:portrait){
- #taco-home .t-rail .hub-overview{margin:16px 0 4px}
- #taco-home .t-rail .hub-rooms{display:flex;gap:12px;overflow:auto;scrollbar-width:none}
- #taco-home .t-rail .hub-room{width:auto;flex:none;border:0}
- #taco-home .t-rail .hub-room small svg{display:none}
+ #taco-home .hub-overview{margin:14px 0 0}
+ #taco-home .t-rail>.t-strip{margin-top:10px}
 }
 @container(max-width:610px){
  #taco-home .hub-head{gap:5px}
+ #taco-home .hub-overview{gap:10px;padding:6px 6px 6px 12px}
+ #taco-home .hub-cluster{padding-inline:6px;gap:1px}
+ #taco-home .hub-reading{padding-inline:7px}
  #taco-home .hub-head p{font-size:13px}
  #taco-home .hub-batch{margin:14px 0 16px}
  #taco-home .hub-batch button{flex:1;white-space:nowrap;padding:0 6px;gap:5px}
