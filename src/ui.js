@@ -392,7 +392,7 @@ function renderHome(h,u,m,a){
    h('div',{className:'t-panel'+(u.quick?' t-quick':''),role:'dialog','aria-modal':true,'aria-label':d?d.name:'确认操作'},
    E('div','t-title',d?btn('t-circle',()=>a.star(d.id),isFav?'取消收藏':'添加收藏',i('star',19),isFav&&E('b','t-dot')):E('span',''),btn('t-circle t-close',a.close,'关闭详情',i('x'))),
    d?deviceDetail(d,live,val,ratio,isFav):
-   E('div','t-detail',E('h2','',u.confirm.name),u.confirm.group&&E('div','t-affected',...u.confirm.targets.map(x=>E('span','',x.name))),E('p','',u.confirm.group?(m.demo?'演示模式。':'真实设备。')+(u.confirm.op==='lights'?'仅开启上列灯光。':u.confirm.op==='dark'?'仅关闭上列灯光。':'仅关闭列表内的灯光、空调、风扇和影音设备。'):'这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
+   E('div','t-detail',E('h2','',u.confirm.name),u.confirm.group&&E('div','t-affected',...u.confirm.targets.map(x=>E('span','',Array.isArray(u.confirm.room)&&u.confirm.room.length>1?x.area+' · '+x.name:x.name))),E('p','',u.confirm.group?(m.demo?'演示模式。':'真实设备。')+(u.confirm.op==='lights'?'仅开启上列灯光。':u.confirm.op==='dark'?'仅关闭上列灯光。':'仅关闭列表内的灯光、空调、风扇和影音设备。'):'这会控制真实家庭设备。请确认是否执行。'),btn('t-wide t-lit',a.accept,'确认执行'),btn('t-wide',a.close,'取消'))))
  }
  const skin=u.theme===3?' t-sky-'+daylight(m,hour):''
  const background=[h('canvas',{className:'t-art','aria-hidden':true}),u.pics?.$home&&h('img',{className:'t-custom',alt:'',src:u.pics.$home}),E('div','t-haze')]
@@ -714,7 +714,7 @@ function controller(root,h,render,settings={}){
  }
  function group(room,op,label=room){
   if(!m.online||m.readOnly)return notice('当前无法操作设备')
-  const targets=roomTargets(m.devices,room,op).map(({id,name})=>({id,name}))
+  const targets=roomTargets(m.devices,room,op).map(({id,name,room:area})=>({id,name,area}))
   if(!targets.length)return notice('没有需要操作的设备')
   clearTimeout(pageTimer)
   ui({confirm:{name:label+' · '+(op==='lights'?'开灯':op==='dark'?'关灯':'一键关闭'),targets,group:true,room,op}})
@@ -723,7 +723,7 @@ function controller(root,h,render,settings={}){
  async function runGroup(c){
   if(!m.online||m.readOnly)return notice('当前无法操作设备')
   const valid=roomTargets(m.devices,c.room,c.op)
-  const targets=c.targets.map(t=>valid.find(d=>d.id===t.id&&d.name===t.name))
+  const targets=c.targets.map(t=>valid.find(d=>d.id===t.id&&d.name===t.name&&d.room===t.area))
   if(targets.some(d=>!d||locks.has(d.id)))return notice('房间状态有变化，请重新确认')
   if(m.demo){
    targets.forEach(d=>perform(m,'toggle',d.id))

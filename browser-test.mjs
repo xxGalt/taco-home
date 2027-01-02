@@ -64,7 +64,7 @@ for (const engine of [chromium, webkit]) {
   assert.equal(await page.locator('.fp-line').count(),5)
   assert.equal(await page.locator('.fp-pop .fp-head h2').textContent(),'客厅')
   await click('查看书房设备')
-  assert.equal(await page.locator('.fp-line').count(),1)
+  assert.deepEqual(await page.locator('.fp-line .t-name strong').allTextContents(),['循环扇','阅读灯'])
   await click('书房阅读灯详情')
   await click('关闭详情')
   await page.keyboard.press('Escape')
@@ -79,6 +79,15 @@ for (const engine of [chromium, webkit]) {
   await click('关闭房间')
   await click('放大户型')
   assert.ok((await plan.getAttribute('style')).includes('1.5'))
+  await click('还原户型')
+  await plan.evaluate(el=>{
+    function event(type,id,x){
+     el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:id,pointerType:'touch',isPrimary:id===1,clientX:x,clientY:200,button:0}))
+    }
+    event('pointerdown',1,300);event('pointerdown',2,420)
+    event('pointermove',2,540);event('pointerup',2,540);event('pointerup',1,300)
+  })
+  assert.ok((await plan.getAttribute('style')).includes('scale(2)'))
   await click('还原户型')
   const lamp=page.locator('[data-pin="light.demo_0"]')
   const rect=await lamp.boundingBox()

@@ -105,7 +105,7 @@ function boardView(h,u,m,a,tools){
    onClick:ev=>a.selectRoom(r.id,ev.currentTarget)}))
   names.push(h('span',{key:r.id,className:'fp-label','aria-hidden':'true',style:roomPosition(r,r.tx,r.ty)},r.name))
   for(const [kind,x,y] of r.pins){
-   const d=devices.find(v=>v.kind===kind)
+   const d=devices.find(v=>v.kind===kind&&!v.offline)||devices.find(v=>v.kind===kind)
    if(!d)continue
    const open=d.toggle===false
    const label=d.room+d.name
@@ -138,7 +138,7 @@ function boardView(h,u,m,a,tools){
      className:'fp-switch '+(d.on&&!d.offline?'fp-on fp-'+d.kind:''),
      onClick:e=>d.toggle===false?a.detail(d.id,e.currentTarget):a.act('toggle',d.id)},E('span','',i(d.icon,19))),
     btn('fp-row',e=>a.detail(d.id,e.currentTarget),d.room+d.name+'详情',
-     text(d.name,u.pending.has(d.id)?'等待响应':status(d)),i('chevron-right',15)))),
+     text(devices.some(x=>x.id!==d.id&&x.name===d.name)?d.room+' · '+d.name:d.name,u.pending.has(d.id)?'等待响应':status(d)),i('chevron-right',15)))),
     !devices.length&&E('p','fp-empty',m.demo?'这里还没有模拟设备':'暂无设备，请核对下方的 HA 区域')),
    devices.length>0&&E('div','fp-batch',group('lights','开灯'),group('dark','关灯'),group('off','一键关闭')),
    !m.demo&&E('label','fp-link','HA 区域',h('select',{'aria-label':'关联区域',defaultValue:binding||'',onChange:e=>a.bind(r.id,e.target.value)},
